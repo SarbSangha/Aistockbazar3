@@ -1,0 +1,28 @@
+/* Sign-in dialog (public pages, account and admin) and the plan cards on the account page.
+   The account page itself uses the .adm kit. */
+
+.auth-dialog{width:min(92%,420px);padding:34px 32px 26px;background:#fff;color:var(--ink,#111317);font:16px Archivo,Arial,sans-serif}
+.auth-dialog h2{font:600 1.9rem/1.1 Archivo,Arial,sans-serif;letter-spacing:-.02em;margin:0 0 8px}
+.auth-dialog .auth-x{position:absolute;top:14px;right:14px;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:transparent;color:#54575c;display:grid;place-items:center;cursor:pointer}
+.auth-dialog .auth-x:hover{background:#efefec}
+.auth-dialog .auth-x i,.auth-dialog .auth-x svg{width:20px;height:20px}
+.auth-reason{margin:0 0 16px;color:#54575c;font-size:.95rem;line-height:1.45}
+.auth-google{display:flex;justify-content:center;min-height:44px;margin:14px 0 4px}
+.auth-or{display:flex;align-items:center;gap:12px;margin:14px 0;color:#7a7d82;font-size:.82rem}
+.auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:#e2e2de}
+.auth-form{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.auth-form label{display:flex;flex-direction:column;gap:6px;font-size:.85rem;font-weight:600;color:#34373c}
+.auth-form input{width:100%;flex:none;height:46px;padding:0 14px;border:1px solid #c9cac9;border-radius:10px;font:inherit;font-size:1rem;color:#111317;background:#fff}
+.auth-form input:focus{outline:none;border-color:#ee422f;box-shadow:0 0 0 3px #ee422f33}
+.auth-form small{color:#7a7d82;font-size:.8rem;margin-top:-6px}
+.auth-form button[type=submit]{height:48px;margin-top:6px;width:100%}
+.auth-form button[type=submit][disabled]{opacity:.6;cursor:wait}
+.auth-error{margin:0;padding:10px 12px;border-radius:8px;background:#fdecea;color:#b42318;font-size:.9rem}
+.auth-switch{margin:18px 0 0;font-size:.92rem;color:#54575c;text-align:center}
+.auth-switch button{all:unset;color:#111317;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.auth-fine{margin:10px 0 0;font-size:.8rem;color:#7a7d82;text-align:center}
+
+/* account page: plans offered before sign-in, and the featured plan card */
+.acct-offer{margin-top:40px}
+.acct-offer .admin-card,.adm .admin-card.featured{position:relative}
+.adm .admin-card.featured{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}

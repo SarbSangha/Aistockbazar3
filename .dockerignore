@@ -1,0 +1,11 @@
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.db
+backend/data
+frontend/dist
+AIStockBazar-Source-v2
+AIStockBazar-Source-v2.zip
+AIStockBazar-v2.html
+AIStockBazar-v2.pdf

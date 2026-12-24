@@ -1,0 +1,26 @@
+# Render Blueprint for AIStockBazar option 3:
+# New > Blueprint, pick the option 3 repository, and Render creates the service.
+#
+# The free plan's disk is wiped on every deploy: the 33 design images are seeded again on
+# start, but uploads, customer accounts, plans and licences only survive with external
+# storage. For a lasting site set, under the service's Environment tab:
+#   DATABASE_URL       a Postgres URL (Render Postgres, Neon, Supabase, ...)
+#   STORAGE=s3, S3_ENDPOINT_URL, S3_PUBLIC_BUCKET, S3_PRIVATE_BUCKET,
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, MEDIA_BASE_URL (public bucket / CDN URL)
+#   SEED_ON_START=0    once real images are loaded
+# Optional: GOOGLE_CLIENT_ID (Google sign-in), PAYMENT_INSTRUCTIONS.
+services:
+  - type: web
+    name: aistockbazar3
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Proves you run the site the first time /admin creates the owner account; also accepted
+      # in an X-Admin-Token header by the push tool. Find it under the service's Environment tab.
+      - key: ADMIN_TOKEN
+        generateValue: true
+      # The free plan has 512 MB of memory: resize one upload at a time so big photos can't exhaust it.
+      - key: PROCESS_CONCURRENCY
+        value: "1"
