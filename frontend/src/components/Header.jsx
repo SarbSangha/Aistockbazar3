@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import Icon from '../icons';
-import { jumpTo } from '../lib';
+import { jumpTo, plural } from '../lib';
 import { useHome } from '../pages/Home';
 import { CollectionsDialog, MatchDialog } from './dialogs';
+import { PricingDialog } from './shop';
 
 export function Brand() {
   return <><img src="/mark.svg" alt="" /><span><strong>AI</strong>StockBazar</span></>;
@@ -11,8 +12,8 @@ export function Brand() {
 
 export default function Header() {
   const h = useHome();
-  const { user, account, openSignIn } = useAuth();
-  const credits = account?.credits;
+  const { user, openSignIn } = useAuth();
+  const inCart = h.cart.list.length;
   return (
     <header>
       <div className="container bar">
@@ -28,19 +29,24 @@ export default function Header() {
           <button type="button" className="navGuide" onClick={() => jumpTo('guide')}>Usage guide</button>
         </nav>
         <div className="actions">
-          <button type="button" id="saved" aria-label="Saved images" onClick={() => h.change({ favs: true })}>
-            <Icon name="heart" /><span>Saved</span><b hidden={!h.saved.length}>{h.saved.length}</b>
-          </button>
-          {user ? (
-            <Link id="account" to="/account" aria-label={`Your account${credits != null ? `, ${credits} credits` : ''}`}>
-              <Icon name="user" /><span>Account</span>{credits > 0 && <b>{credits}</b>}
-            </Link>
-          ) : (
-            <button type="button" id="account" onClick={() => openSignIn()} disabled={user === undefined}>
-              <Icon name="user" /><span>Sign in</span>
+          <button type="button" className="navPricing" aria-haspopup="dialog" aria-controls="box" onClick={() => h.openBox(PricingDialog, {}, 'wide')}>Pricing</button>
+          <span className="barRule" aria-hidden="true" />
+          <div className="barIcons">
+            <button type="button" id="saved" className="iconBtn" title="Saved images" aria-label={`Saved images, ${h.saved.length}`} onClick={() => h.change({ favs: true })}>
+              <Icon name="heart" /><b hidden={!h.saved.length}>{h.saved.length}</b>
             </button>
-          )}
-          <button type="button" className="pill dark" onClick={() => h.openBox(MatchDialog, {}, 'wide')}><Icon name="spark" />Style Match</button>
+            <button type="button" id="cartBtn" className="iconBtn" title="Shopping cart" aria-label={`Shopping cart, ${plural(inCart, 'image')}`} onClick={h.openCart}>
+              <Icon name="cart" /><b hidden={!inCart}>{inCart}</b>
+            </button>
+            {user ? (
+              <Link id="me" className="iconBtn" to="/account" title="My dashboard" aria-label="My dashboard"><Icon name="user" /></Link>
+            ) : (
+              <button type="button" id="me" className="iconBtn" title="Sign in" aria-label="Sign in" onClick={() => openSignIn()} disabled={user === undefined}><Icon name="user" /></button>
+            )}
+          </div>
+          <button type="button" id="matchBtn" className="pill dark" aria-label="Style Match" title="Style Match" onClick={() => h.openBox(MatchDialog, {}, 'wide')}>
+            <Icon name="spark" /><span>Style Match</span>
+          </button>
         </div>
       </div>
     </header>

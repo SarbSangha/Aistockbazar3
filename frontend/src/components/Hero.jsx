@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import Icon from '../icons';
-import { FEATURES, TRY_TERMS, TYPES } from '../lib';
+import { FEATURES, TRY_TERMS } from '../lib';
 import { useHome } from '../pages/Home';
 import { PaletteDialog } from './dialogs';
+import TypePicker from './TypePicker';
+import { useSuggest } from './useSuggest';
 
 export default function Hero() {
   const h = useHome();
@@ -12,13 +14,17 @@ export default function Hero() {
   const [small, setSmall] = useState(() => matchMedia('(max-width:760px)').matches);
 
   // The box shows what the gallery is showing (as the design's render() does).
-  useEffect(() => { setQ(h.state.q); setType(h.state.type); }, [h.state.q, h.state.type]);
+  // Kept apart, so choosing a type leaves half-typed words alone.
+  useEffect(() => { setQ(h.state.q); }, [h.state.q]);
+  useEffect(() => { setType(h.state.type); }, [h.state.type]);
   useEffect(() => {
     const mq = matchMedia('(max-width:760px)');
     const on = () => setSmall(mq.matches);
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
+
+  const suggest = useSuggest(q);
 
   const go = (i) => setSlide((i + FEATURES.length) % FEATURES.length);
   return (
@@ -32,18 +38,14 @@ export default function Hero() {
       <div className="container feature">
         <div className="intro">
           <h1>India, in every <em>frame.</em></h1>
-          <form id="search" role="search" onSubmit={(e) => { e.preventDefault(); h.change({ q: q.trim(), type }); }}>
-            <label className="kind">
-              <Icon name="picture" /><span>{type}</span><Icon name="down" />
-              <select aria-label="Image type" value={type} onChange={(e) => setType(e.target.value)}>
-                {TYPES.map((t) => <option key={t}>{t}</option>)}
-              </select>
-            </label>
+          <form id="search" role="search" onSubmit={(e) => { e.preventDefault(); suggest.close(); h.change({ q: q.trim(), type }); }} {...suggest.form}>
+            <TypePicker value={type} onOpen={suggest.close} onPick={(t) => { setType(t); h.patch({ type: t }); }} />
             <input type="search" placeholder={small ? 'Search images…' : 'Search for people, places, festivals…'} aria-label="Search images"
-              autoComplete="off" maxLength={90} value={q} onChange={(e) => setQ(e.target.value)} />
+              autoComplete="off" maxLength={90} value={q} onChange={(e) => { setQ(e.target.value); suggest.open(); }} {...suggest.input} />
             <button type="button" id="palette" title="Search by image colour" aria-label="Search by image colour"
               onClick={() => h.openBox(PaletteDialog)}><Icon name="camera" /></button>
             <button id="go" aria-label="Search"><Icon name="search" /></button>
+            {suggest.list}
           </form>
           <div className="terms">
             <strong>Try</strong>

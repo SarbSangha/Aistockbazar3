@@ -13,7 +13,8 @@ const LABELS = {
   category: 'Browsed category', collection: 'Opened collection', colour_search: 'Searched by colour',
   style_match: 'Finished Style Match', image_view: 'Viewed', similar: 'Looked for images similar to', save: 'Saved',
   unsave: 'Removed from saved:', preview_download: 'Downloaded the preview of', studio: 'Tried a layout with',
-  moodboard: 'Downloaded a moodboard', plans_view: 'Looked at the plans', plan_choose: 'Chose, before signing in:',
+  moodboard: 'Downloaded a moodboard', cart_view: 'Opened the cart', cart_add: 'Added to cart:', cart_remove: 'Removed from cart:',
+  compare: 'Added to compare:', share: 'Shared', plans_view: 'Looked at the plans', plan_choose: 'Chose, before signing in:',
   plan_request: 'Requested', plan_withdraw: 'Withdrew the request for', licence: 'Licensed', download: 'Downloaded the original of',
   signup: 'Created an account', login: 'Signed in', logout: 'Signed out', password_change: 'Changed their password',
 };

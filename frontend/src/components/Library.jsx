@@ -4,6 +4,7 @@ import Icon from '../icons';
 import { blank, focusOf, normalize, plural, PROMO_FAN } from '../lib';
 import { useHome } from '../pages/Home';
 import { FiltersDialog, MatchDialog, MoodboardDialog } from './dialogs';
+import { ZoomDialog } from './shop';
 
 /** A catalogue picture, cropped around its focal point. */
 export function Img({ item, lazy = false, sizes }) {
@@ -24,9 +25,28 @@ export function SaveButton({ item, full = false }) {
   );
 }
 
+/** The design's quick actions: shown over a card on hover or keyboard focus. */
+function Quick({ item }) {
+  const h = useHome();
+  const comparing = h.compare.list.includes(item.code);
+  const acts = [
+    ['download', 'Download preview', () => h.downloadPreview(item)],
+    ['spark', 'Find similar', () => h.similar(item)],
+    ['cart', h.cart.list.includes(item.code) ? 'In your cart' : 'Add to cart', () => h.addToCart(item)],
+    ['compare', comparing ? 'Remove from compare' : 'Compare', () => h.toggleCompare(item)],
+    ['share', 'Share', () => h.share([item.code], item.title)],
+    ['zoom', 'Full screen', () => h.openBox(ZoomDialog, { item }, 'largeView')],
+  ];
+  return <div className="quick">{acts.map(([icon, label, on]) => <Mini key={icon} icon={icon} label={`${label}: ${item.title}`} title={label} onClick={on} />)}</div>;
+}
+
+export function Mini({ icon, label, title = label, onClick }) {
+  return <button type="button" className="mini" aria-label={label} title={title} onClick={onClick}><Icon name={icon} /></button>;
+}
+
 const CARD_SIZES = '(max-width: 760px) 46vw, (max-width: 960px) 31vw, 23vw';
 
-function Card({ item, index }) {
+export function Card({ item, index }) {
   const h = useHome();
   return (
     <article className="card">
@@ -35,6 +55,7 @@ function Card({ item, index }) {
         <span className="caption">{item.title}<Icon name="zoom" /></span>
       </button>
       <SaveButton item={item} />
+      <Quick item={item} />
     </article>
   );
 }
@@ -127,6 +148,7 @@ export default function Library({ ref }) {
       </div>
       <div id="boardActions" hidden={!(state.favs && h.saved.length)}>
         <button type="button" id="exportBoard" className="pill dark" onClick={() => h.openBox(MoodboardDialog, {}, 'wide')}><Icon name="layout" />Export moodboard</button>
+        <button type="button" className="pill outline" onClick={() => h.share(h.saved.slice(0, 50))}><Icon name="share" />Share</button>
         <span>All {plural(h.saved.length, 'saved image')} in one JPEG</span>
       </div>
       <div id="grid">{grid}</div>

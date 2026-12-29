@@ -22,8 +22,12 @@ const PATHS = {
   filter: 'M3 7h4m5 0h9M3 17h10m5 0h3M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm6 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
   download: 'M12 3v12m-5-5 5 5 5-5M3 16v3q0 2 2 2h14q2 0 2-2v-3',
   zoom: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5',
+  // Design v3.2: header, quick actions and search suggestions
+  cart: 'M2 3h3l3 13h11l3-10H6M11 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+  user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2c0-7 16-7 16 0v2Z',
+  share: 'M7 11l10-6M7 13l10 6M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  compare: 'M2 4h8v16H2zM14 4h8v16h-8z',
   // Accounts and licences
-  user: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 8 0 0 1 16 0',
   lock: 'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2Zm2 0V7a4 4 0 0 1 8 0v3',
   check: 'm5 12.5 4.5 4.5L19 7.5',
   arrow: 'M5 12h14m-5-5 5 5-5 5',

@@ -22,7 +22,7 @@ async def lifespan(_: FastAPI):
     if config.SEED_ON_START:
         from .seed import seed
 
-        seed()  # inserts the demo catalogue only when the database is empty
+        seed()  # the demo catalogue, only when the database is empty; then the v3.2 images, once
     yield
 
 

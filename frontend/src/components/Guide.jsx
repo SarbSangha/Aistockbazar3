@@ -5,7 +5,7 @@ const ANSWERS = [
   ['Can I use the images in an ad?',
     'Previews are watermarked and meant for testing layouts and sharing concepts internally. For a campaign, sign in and license the image: a plan or image pack gives you download credits, and each credit unlocks the full-resolution original without a watermark.'],
   ['How can I share my shortlist?',
-    'Select the heart on each image, open Saved and choose Export moodboard. You’ll get one labelled JPEG to share with your team. Your favourites stay in this browser.'],
+    'Select the heart on each image, then open Saved. Choose Export moodboard for one labelled JPEG, or Share for a link that opens the same shortlist. Your favourites stay in this browser.'],
   ['How do I find images that match my brand?',
     'Use the camera icon in search to match the colours of a reference image. The file stays on your device: only a summary of its colours is compared. Or try Style Match and pick three images to get a personalised selection.'],
   ['Are these all camera photographs?',

@@ -1,4 +1,4 @@
-import { mediaUrl } from './api';
+import { api, mediaUrl } from './api';
 
 /* ---------- catalogue facts the design relies on ---------- */
 
@@ -25,6 +25,39 @@ export const MATCH_ROUNDS = [['AB-0', 'AB-6'], ['AB-2', 'AB-7'], ['AB-5', 'AB-8'
 export const PROMO_FAN = ['AB-2', 'AB-0', 'AB-6'];
 export const STUDIO_POOL = ['AB-rajasthan', 'AB-alleppey', 'AB-5', 'AB-7', 'AB-2'];
 export const COLOUR_EXAMPLES = ['AB-0', 'AB-6', 'AB-8'];
+
+/* "More to explore" (design v3.2). Codes the catalogue no longer has are skipped. */
+const ab = (ids) => ids.split(' ').map((id) => `AB-${id}`);
+export const KITES = ab('kite1 kite2 kite3 kite4');
+export const EDITORS_PICKS = ab('11 9 8 10 1 0 7 4');
+export const TRENDING_PICKS = ab('5 holi 2 3 rajasthan 8 7 9');
+export const STUDIO_EXCLUSIVES = [...ab('rajasthan alleppey holi'), ...KITES];
+export const FOR_YOU_START = ab('6 5 11 3 9 4 10 1');
+const WEEKLY = ab('6 8 4 1 2 10 9 holi');
+/** The weekly picks, this week's first (the rest stand in if it has gone). */
+export const weeklyPicks = () => {
+  const n = Math.floor(Date.now() / 604800000) % WEEKLY.length;
+  return [...WEEKLY.slice(n), ...WEEKLY.slice(0, n)];
+};
+/** Festival images, the next festival first: Uttarayan (January), Holi (March), Diwali (autumn). */
+export function festivalCodes(month = new Date().getMonth()) {
+  const holi = ab('0 holi e6ec');
+  const diwali = ab('5 a2d1 62ec');
+  if (month >= 3 && month <= 9) return [...diwali, ...KITES, ...holi];
+  if (month >= 1 && month <= 2) return [...holi, ...diwali, ...KITES];
+  return [...KITES, ...holi, ...diwali];
+}
+/** Uploaded images are numbered from 2500000; the design's own have short codes (AB-holi, AB-2). */
+export const isUpload = (item) => /^AB-\d{7,}$/.test(item.code);
+
+/** Images by code, in the order given; codes the catalogue doesn't have are left out. */
+export async function fetchCodes(codes) {
+  const wanted = [...new Set(codes)].slice(0, 100);
+  if (!wanted.length) return [];
+  const r = await api.images({ codes: wanted.join(','), page_size: wanted.length });
+  const byCode = new Map(r.items.map((i) => [i.code, normalize(i)]));
+  return wanted.map((c) => byCode.get(c)).filter(Boolean);
+}
 
 /** API image → what the page uses. */
 export function normalize(img) {
@@ -132,5 +165,8 @@ export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)')
 export function jumpTo(id) {
   document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'instant' : 'smooth' });
 }
+
+/** A plan's billing period: "month", "year", "3 months". */
+export const per = (m) => (m === 12 ? 'year' : m === 1 ? 'month' : `${m} months`);
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

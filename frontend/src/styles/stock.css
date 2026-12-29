@@ -1,0 +1,161 @@
+/* Design v3.2 (stock.css of the delivery): header icons, search suggestions, quick actions, More to explore,
+   the weekly image, compare tray, and the cart, pricing, compare, share and full-screen dialogs.
+   Names shared with /account and /admin (.item, .grow, .field) are scoped to the dialog. */
+.actions{gap:20px}
+.iconBtn,.mini{display:inline-flex;align-items:center;justify-content:center;height:36px;width:32px;border-radius:50%;position:relative;flex-shrink:0}
+.iconBtn:hover,.mini:hover,.selected{background:#f5f5f3;color:#c53728}
+.iconBtn b{position:absolute;top:-2px;right:-5px}
+#cartBtn b{height:17px;min-width:17px;font-size:.75rem;padding:0 3px}
+.iconBtn[disabled]{opacity:.45;cursor:default}
+.bar .navPricing{min-height:40px;flex:none}
+.bar .navPricing:hover,.bar .navPricing:focus-visible{color:#d83827}
+
+#search{position:relative;z-index:4}
+#suggest{position:absolute;inset:calc(100% + 7px) 0 auto;z-index:9;background:#fff;color:var(--ink);border-radius:14px;padding:12px;box-shadow:0 10px 48px #17181829;max-height:min(45dvh,365px);overflow:auto}
+#suggest strong{display:block;font-size:.9rem;color:var(--muted);padding:9px}
+#suggest .rowBtns{margin:3px 7px 6px}
+.hint{display:flex;justify-content:flex-start;gap:12px;overflow-wrap:anywhere;padding:8px;text-align:left;width:100%;border-radius:8px}
+.hint:hover,.hint.selected{background:#f3f3f1}.hint small{margin-left:auto;color:var(--muted)}
+.hint img,.item img{width:56px;height:43px;border-radius:6px;object-fit:cover;flex:none}
+#search:has(#suggest,#kindMenu){z-index:30}
+#hero:has(#suggest,#kindMenu){z-index:11}
+
+#boardActions,.rowBtns,.tags,#shelfMenu{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.rowBtns{margin-top:18px}
+.linkPill{display:inline-flex;align-items:center;justify-content:center}
+
+#discover .sectionTitle button:disabled{opacity:.45;cursor:default}
+#shelfMenu{margin:25px 0 14px}
+#shelfCaption,.item p,.comparisons p,.planGrid p{color:#606360;line-height:1.5}
+#shelfGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);margin-top:24px}
+#shelfGrid .card{grid-column:auto}
+#shelfGrid>p{grid-column:1/-1}
+
+#special{margin-bottom:64px}
+.weekly{display:grid;grid-template-columns:1fr 1fr;border-radius:22px;overflow:hidden;background:#fff2eb;align-items:center}
+.weekly>div{padding:clamp(26px,4vw,65px)}
+.weekly img{display:block;height:clamp(310px,26vw,420px);width:100%;object-fit:cover}
+
+.mini{width:34px;height:34px}.mini svg{width:19px;height:19px}
+.quick{position:absolute;bottom:11px;left:50%;transform:translate(-50%,10px);display:flex;gap:3px;background:#fff;padding:4px;border-radius:28px;opacity:0;pointer-events:none;transition:.18s;box-shadow:0 3px 20px #0002}
+.card .caption{padding-bottom:68px;padding-top:54px}
+.card:hover .quick,.card:focus-within .quick{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+
+#tray{display:flex;align-items:center;gap:8px;background:#fff;border-radius:18px;box-shadow:0 5px 45px #1113;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:10px;z-index:10}
+.trayItem{position:relative}
+#tray img{height:48px;width:48px;object-fit:cover;border-radius:10px;display:block}
+.trayItem svg{width:17px;height:17px;padding:2px;position:absolute;top:-4px;right:-3px;background:#171818;color:#fff;border-radius:50%}
+body:has(#tray) #notice{bottom:105px}
+#notice{z-index:12;max-width:95%;white-space:normal;text-align:center}
+html:has(#box[open]) #notice{visibility:hidden}
+.inNote{position:sticky;bottom:10px;margin:0 auto 8px;width:fit-content;padding:10px 18px;color:#fff;background:var(--ink);border-radius:23px;z-index:12}
+
+.detail #body{align-items:start;grid-template-columns:1.15fr 1fr}
+.detail .stage{position:sticky;top:0;height:88dvh}
+.stageTools{display:flex;gap:9px;align-items:center;position:absolute;bottom:17px;left:50%;transform:translateX(-50%);background:#fff;border-radius:44px;padding:6px;box-shadow:0 4px 20px #15151522}
+.details{min-width:0;align-self:start;padding-top:45px}
+.details h4{margin:19px 0 11px}
+.detailExtras{display:flex;flex-wrap:wrap;gap:4px 22px}
+.tags{margin:20px 0 0}
+.tag{border-radius:7px;background:#f4f4f2;font-size:.88rem;padding:6px 12px}
+.tag:hover{background:#fff2ec;color:#b02b1f}
+
+#box .item{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid #eee;overflow-wrap:anywhere}
+#box .grow{flex:1;text-align:left;min-width:0}
+.textLink{color:#bc372a;text-align:left}.textLink:hover{text-decoration:underline}
+.shopNote{margin-top:18px;padding:12px 16px;border-radius:12px;background:#f5f4f2;line-height:1.5}
+#box .pill:disabled{opacity:.5;cursor:default}
+#box .field{display:block;margin-top:22px;font-weight:550}
+#box .field input{display:block;width:100%;border:1px solid #ddd;border-radius:10px;height:46px;padding:0 13px;color:#333;margin:7px 0;min-width:0;font-weight:400}
+.planGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:18px;gap:14px}
+.planGrid section{border-radius:14px;border:1px solid #ddd;padding:18px;display:flex;flex-direction:column;align-items:flex-start}
+.planGrid h3{font-size:1.9rem;margin:14px 0 4px}
+.planGrid button,.planGrid .planState{margin-top:auto}
+.planGrid p:nth-last-child(2){margin-bottom:16px}
+.planGrid .planState{display:flex;align-items:center;gap:6px;min-height:44px;color:#1c7a3e;font-weight:600}
+
+dialog.comparing{width:min(1280px,95vw)}
+.comparisons{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:18px;margin-top:16px}
+.thumbBtn{display:block;text-align:left;width:100%;font-size:1.15rem;font-weight:600;overflow:hidden}
+.thumbBtn img{display:block;width:100%;object-fit:contain;aspect-ratio:1.2;border-radius:9px;margin-bottom:6px;max-height:42dvh;background:#f5f5f3!important}
+.comparisons p{margin:5px 0}
+dialog.largeView{margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#181818;color:#fff;border-radius:0}
+.largeView #body{padding:0}
+.zoomStage{height:100dvh;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:13px}
+.zoomStage img{width:98%;height:calc(100dvh - 132px);object-fit:contain}
+.zoomStage .pill:hover{background:#333}
+
+footer .container{flex-wrap:wrap}
+
+@media(max-width:1320px){.bar nav{gap:18px}.bar .actions{gap:12px}.bar{gap:24px}}
+@media(max-width:1100px){
+ .bar nav{gap:15px}.bar .actions{gap:8px}.bar{gap:15px}
+}
+@media(max-width:940px){#browse{display:none}.details{padding-inline:16px}}
+@media(min-width:761px) and (max-width:1100px){.quick .mini{width:29px;height:31px}.quick{gap:1px}}
+@media(min-width:761px) and (max-width:960px){#shelfGrid .quick .mini{width:24px;height:29px}#shelfGrid .quick svg{width:16px}}
+@media(min-width:761px) and (max-width:860px){.bar .actions .pill{padding:9px 14px}.bar .brand{font-size:1.3rem}}
+@media(max-width:760px){
+ .bar nav{gap:12px}.bar .actions{gap:6px}.bar{gap:12px}.actions .iconBtn{width:28px}
+ .detail .stage{position:relative;height:43dvh}.details{padding:21px}.stageTools{bottom:7px;gap:4px}
+ .comparisons{grid-template-columns:repeat(2,minmax(0,1fr))}.comparisons .pill{padding:6px 11px;font-size:.87rem}.comparisons p{font-size:.9rem}
+ #shelfGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .weekly{grid-template-columns:1fr}.weekly img{height:235px}
+ #suggest{max-height:35dvh}.quick{display:none}
+ #box .item{gap:8px}#box .item .pill{padding:9px 12px}
+}
+@media(max-width:700px){#collections{font-size:0;width:27px;gap:0}#collections svg{display:block}nav{margin-left:auto}}
+@media(max-width:600px){
+ .bar{gap:0}.bar nav{gap:8px}.bar .actions{margin-left:8px;gap:5px}
+ .bar .brand{font-size:clamp(1rem,4.8vw,1.3rem);gap:3px}.bar .brand img{width:27px;height:27px}
+ .actions .pill{font-size:.81rem;padding:7px 10px}.bar .actions .pill svg{display:none}
+ .bar .actions .iconBtn{width:24px}.bar .navPricing{font-size:.875rem;margin-left:3px}
+ .planGrid{grid-template-columns:1fr}
+ footer .container{justify-content:center;gap:16px}footer button,footer .footerLink{margin:0!important}
+ .rowBtns .pill{font-size:.89rem;padding:9px 13px}.weekly .rowBtns{gap:6px}
+ #shelfMenu{flex-wrap:nowrap;overflow:auto;padding-bottom:7px;scrollbar-width:thin}#shelfMenu .pick{flex:none}
+ #tray{gap:5px;max-width:98vw}#tray img{width:33px;height:33px}#tray .pill{padding:9px 10px;font-size:.87rem}
+}
+@media(max-width:475px){
+ .bar #matchBtn{padding:0;width:34px;min-height:34px;height:34px;flex:none}
+ .bar #matchBtn span{display:none}.bar #matchBtn svg{display:block;width:18px;height:18px}
+}
+/* The smallest phones have no room for every icon: the cart is also in the footer. */
+@media(max-width:374px){.bar #cartBtn{display:none}}
+@media(max-width:410px){.bar .brand{font-size:1.08rem}.bar #collections{width:24px}}
+@media(max-width:365px){.bar nav{gap:4px}.bar .actions{margin-left:4px;gap:3px}.bar #matchBtn{width:29px;min-height:29px;height:29px}}
+@media(max-width:355px){.bar .brand{font-size:.98rem}.bar .brand img{width:21px}.bar svg{width:18px}}
+
+/* Header actions: Pricing | Saved, cart, account | Style Match. Our own arrangement, tidier than the design's. */
+.bar .actions{gap:16px}
+.bar .barIcons{display:flex;align-items:center;gap:4px}
+.bar .barIcons .iconBtn{width:42px;height:42px;color:#2b2c2d;transition:background .18s,color .18s}
+.bar .barIcons .iconBtn:hover{background:#f3f3f1;color:var(--ink)}
+.bar .barIcons svg{width:22px;height:22px;stroke-width:1.7}
+.bar .barIcons b{position:absolute;top:2px;right:1px;min-width:18px;height:18px;padding:0 4px;font-size:.7rem;font-weight:650;line-height:1;box-shadow:0 0 0 2px #fff}
+.bar .navPricing{min-height:42px;padding:0 6px;margin:0}
+.barRule{width:1px;height:22px;background:var(--line);flex:none}
+.bar #matchBtn{min-height:44px;padding:0 20px 0 17px;margin-left:4px;gap:8px;font-weight:600;letter-spacing:-.01em}
+@media(max-width:1100px){.bar .actions{gap:10px}.bar .barIcons{gap:0}.bar .barIcons .iconBtn{width:38px;height:38px}}
+@media(max-width:860px){.barRule{display:none}.bar .actions{gap:4px}.bar .barIcons .iconBtn{width:34px}.bar #matchBtn{min-height:38px;padding:0 14px}}
+@media(max-width:600px){.bar .barIcons .iconBtn{width:30px;height:36px}.bar .barIcons svg{width:20px;height:20px}.bar .barIcons b{right:-3px;top:0;min-width:16px;height:16px}.bar .navPricing{padding:0 3px}}
+@media(max-width:475px){.bar #matchBtn{width:34px;min-height:34px;height:34px;padding:0;margin-left:2px}}
+@media(max-width:389px){.bar .actions{gap:2px;margin-left:4px}.bar .barIcons .iconBtn{width:27px}.bar .navPricing{padding:0 2px}}
+@media(max-width:365px){.bar .actions{gap:1px;margin-left:2px}.bar .barIcons .iconBtn{width:27px}.bar #matchBtn{width:30px;min-height:30px;height:30px}}
+
+/* Search box: image type menu */
+.kindWrap{position:relative;height:100%;display:flex;border-right:1px solid #ddd;flex:none}
+.kindWrap .kind{border:0;height:100%;border-radius:9px;margin-right:6px}
+.kindWrap .kind:hover,.kind[aria-expanded=true]{background:#f5f5f3}
+.kindWrap .kind:active{transform:none}
+.kind:focus-within{outline:0}
+.kind svg:last-child{transition:transform .18s}.kind[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+#kindMenu{position:absolute;top:calc(100% + 14px);left:-7px;z-index:10;min-width:212px;padding:7px;background:#fff;border-radius:14px;box-shadow:0 10px 48px #17181833;animation:menuIn .14s ease-out}
+#kindMenu button{display:flex;justify-content:flex-start;gap:11px;width:100%;min-height:44px;padding:9px 12px;border-radius:9px;font-size:.95rem;font-weight:500;text-align:left}
+#kindMenu button:hover,#kindMenu button:focus-visible{background:#f3f3f1;outline:0}
+#kindMenu button[aria-checked=true]{font-weight:600}
+#kindMenu svg{width:19px;height:19px;color:#6b6d6c}
+#kindMenu span+svg{margin-left:auto;color:var(--accent)}
+@keyframes menuIn{from{opacity:0;transform:translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){#kindMenu{animation:none}}
+@media(max-width:600px){.kindWrap .kind{margin-right:3px}}

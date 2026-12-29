@@ -29,7 +29,8 @@ uvicorn app.main:app --reload --port 8020
 
 On first start the database (`backend/data/aistockbazar3.db`) is created and seeded with the
 design's 33 images, 6 categories (People, Travel, Festivals, Business, Food, Lifestyle) and
-6 collections, from `backend/seed_images/`. Reset it with `python -m app.seed --reset`.
+6 collections, from `backend/seed_images/`, then the four Uttarayan images and collection from
+design v3.2. A database that already has the design's images gets those four once, on its next start. Reset it with `python -m app.seed --reset`.
 Tests: `pip install -r requirements-dev.txt`, then `python -m pytest -q`.
 
 **Frontend** (http://localhost:5176)
@@ -57,6 +58,22 @@ Options 1 and 2 use ports 8000/5174 and 8010/5175, so all three can run at the s
 
 Saved images stay in the visitor's browser (localStorage), as in the design. The Layout studio,
 crop previews and moodboards are drawn in the browser from the watermarked previews.
+
+### Design v3.2
+
+The header (rearranged from the design: Pricing, icons, Style Match), "More to explore", the image of the week, search suggestions,
+card quick actions, compare and share links follow design v3.2 (`styles/stock.css`,
+`components/Discover.jsx`, `components/shop.jsx`). They use the site's real accounts, not the design's demo checkout:
+
+- The cart lists images to license together, one credit each. Pricing shows the active plans from
+  admin, and Request plan sends the same request as the account page. Nothing is charged online.
+- "Fresh arrivals" shows your newest uploads, filled up with the Uttarayan series until there are four.
+  "Trending now" starts with the most downloaded images. The curated lists are in `frontend/src/lib.js`.
+- Cart, compare, recent searches and recently viewed images stay in the visitor's browser.
+- Share links look like `/#image=AB-2` and `/#set=AB-2,AB-9`.
+
+Not built from v3.2: folders, search alerts, ZIP downloads, search by composition, Hindi search words, and the extra filters
+(people, setting, region and so on), which need details the catalogue doesn't store yet.
 
 ### Colour search
 

@@ -20,16 +20,19 @@ from .models import ActivityEvent, CreditGrant, Image, Plan, Subscription, User
 BROWSER_KINDS = {
     "page_view", "saved_view", "search", "filter", "category", "collection", "colour_search", "style_match",
     "image_view", "similar", "save", "unsave", "preview_download", "studio", "moodboard", "plans_view", "plan_choose",
+    "cart_view", "cart_add", "cart_remove", "compare", "share",
 }
 GROUPS = {
     "searches": ["search", "filter", "category", "collection", "colour_search", "style_match"],
-    "images": ["image_view", "similar", "save", "unsave", "preview_download", "studio", "moodboard"],
+    "images": ["image_view", "similar", "save", "unsave", "preview_download", "studio", "moodboard",
+               "cart_view", "cart_add", "cart_remove", "compare", "share"],
     "plans": ["plans_view", "plan_choose", "plan_request", "plan_withdraw"],
     "licences": ["licence", "download"],
     "account": ["signup", "login", "logout", "password_change"],
     "pages": ["page_view", "saved_view"],
 }
-IMAGE_KINDS = {"image_view", "similar", "save", "unsave", "preview_download", "studio", "licence", "download"}
+IMAGE_KINDS = {"image_view", "similar", "save", "unsave", "preview_download", "studio", "licence", "download",
+               "cart_add", "cart_remove", "compare", "share"}
 PLAN_KINDS = {"plan_choose", "plan_request", "plan_withdraw"}
 
 

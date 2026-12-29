@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authApi, formatINR, mediaUrl } from '../api';
 import { useAuth } from '../auth';
+import { per } from '../lib';
 import { useStore } from '../store';
 import { track } from '../track';
 import Icon from './admin/AdminIcon';
 import '../styles/admin.css';
 
 export const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-const per = (m) => (m === 12 ? 'year' : m === 1 ? 'month' : `${m} months`);
 
 export default function Account() {
   const { user, account, openSignIn, signOut, refreshAccount, config, offer } = useAuth();

@@ -6,6 +6,7 @@ import { AuthProvider } from './auth';
 import { StoreProvider } from './store';
 import './styles/design.css';
 import './styles/studio.css';
+import './styles/stock.css';
 import './styles/site.css';
 import './styles/account.css';
 

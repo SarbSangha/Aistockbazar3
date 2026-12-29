@@ -1,22 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api, authApi, mediaUrl } from '../api';
 import { useAuth } from '../auth';
 import Icon from '../icons';
 import {
-  canvasUrl, COLOUR_EXAMPLES, focusOf, FORMATS, histogram, jumpTo, loadImage, MATCH_ROUNDS, MOODS, normalize,
+  canvasUrl, COLOUR_EXAMPLES, fetchCodes, focusOf, FORMATS, histogram, jumpTo, loadImage, MATCH_ROUNDS, MOODS, normalize,
   paintImage, plural, saveBlob, TYPES,
 } from '../lib';
 import { useHome } from '../pages/Home';
 import { track } from '../track';
-import { Img, SaveButton } from './Library';
-
-const fetchCodes = async (codes) => {
-  if (!codes.length) return [];
-  const r = await api.images({ codes: codes.join(','), page_size: Math.min(100, codes.length) });
-  const byCode = new Map(r.items.map((i) => [i.code, normalize(i)]));
-  return codes.map((c) => byCode.get(c)).filter(Boolean);
-};
+import { Img, Mini, SaveButton } from './Library';
+import { PricingDialog, ZoomDialog } from './shop';
 
 /* ---------- Collections and About ---------- */
 
@@ -44,8 +37,8 @@ export function AboutDialog() {
     <>
       <h2 id="dialogTitle">About AIStockBazar</h2>
       <p className="desc">A catalogue of Indian stock images, including AI-generated imagery and illustrations. Use the watermarked previews to explore ideas and test layouts, then license the full-resolution original with a plan or image pack.</p>
-      <p className="desc">Search uses image tags. Style Match uses your picks in this visit. Colour search compares only a summary of your reference image’s colours; the file stays on your device. Your saved list stays in this browser.</p>
-      <p className="desc">We record searches, the images people view and save, and visits to the plans, to run accounts and improve the catalogue. While you’re signed in, this is kept with your account.</p>
+      <p className="desc">Search uses image tags. Style Match uses your picks in this visit. Colour search compares only a summary of your reference image’s colours; the file stays on your device. Your saved images, cart, recent searches and recently viewed images stay in this browser.</p>
+      <p className="desc">We record searches, the images people view, save and add to the cart, and visits to the plans, to run accounts and improve the catalogue. While you’re signed in, this is kept with your account.</p>
     </>
   );
 }
@@ -105,7 +98,7 @@ export function PreviewDialog({ item }) {
     const p = stage.current;
     const el = pic.current;
     if (!p || !el) return;
-    const w = Math.max(40, Math.min(p.clientWidth - 40, (p.clientHeight - 40) * ratio));
+    const w = Math.max(40, Math.min(p.clientWidth - 40, (p.clientHeight - 118) * ratio));
     el.style.width = `${w}px`;
     el.style.height = `${w / ratio}px`;
   }, [ratio]);
@@ -145,19 +138,16 @@ export function PreviewDialog({ item }) {
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [item, crop]);
 
-  const similar = async () => {
-    track('similar', item.code);
-    try {
-      const items = (await api.similar(item.code, 8)).map(normalize);
-      h.change({ group: { title: `Similar to ${item.title}`, items } });
-    } catch (e) { h.notify(e.message); }
-  };
-
   return (
     <>
       <div className="stage" ref={stage}>
         <img id="focus" ref={pic} src={item.preview} alt={item.title} onLoad={fit}
           style={{ objectPosition: focusOf(item), backgroundColor: item.color }} />
+        <div className="stageTools">
+          <Mini icon="zoom" label="Full screen" onClick={() => h.openBox(ZoomDialog, { item }, 'largeView')} />
+          <Mini icon="compare" label={h.compare.list.includes(item.code) ? 'Remove from compare' : 'Compare'} onClick={() => h.toggleCompare(item)} />
+          <Mini icon="share" label="Share image" onClick={() => h.share([item.code], item.title)} />
+        </div>
       </div>
       <section className="details">
         <small>{item.category} · {item.typeLabel}</small>
@@ -180,8 +170,13 @@ export function PreviewDialog({ item }) {
           <button type="button" className="related" onClick={() => { track('studio', item.code); h.closeBox(); h.useArt(item, CROPS[crop][3]); setTimeout(() => jumpTo('studio'), 30); }}>
             <Icon name="layout" />Try a layout
           </button>
-          <button type="button" className="related" onClick={similar}><Icon name="spark" />Find similar</button>
+          <button type="button" className="related" onClick={() => h.similar(item)}><Icon name="spark" />Find similar</button>
         </div>
+        {item.tags.length > 0 && (
+          <div className="tags" aria-label="Search by tag">
+            {item.tags.slice(0, 6).map((t) => <button type="button" className="tag" key={t} onClick={() => h.change({ q: t })}>{t}</button>)}
+          </div>
+        )}
       </section>
     </>
   );
@@ -241,12 +236,19 @@ function LicenceBox({ item }) {
     text = 'You’re signed in with a team account. Licensing is for customer accounts.';
   } else {
     text = 'You have no download credits. Choose a plan or image pack to license originals.';
-    action = <Link className="pill outline" to="/account#plans" onClick={h.closeBox}>See plans</Link>;
+    action = <button type="button" className="pill outline" onClick={() => h.openBox(PricingDialog, {}, 'wide')}>See plans</button>;
   }
   return (
     <div className="licence">
       <p>{text}</p>
-      {action}
+      <div className="licenceActions">
+        {action}
+        {!licensed && !user?.staff && (
+          <button type="button" className="pill outline" onClick={() => h.addToCart(item)}>
+            <Icon name="cart" />{h.cart.list.includes(item.code) ? 'View cart' : 'Add to cart'}
+          </button>
+        )}
+      </div>
       {msg && <p role="status" className="note">{msg}</p>}
     </div>
   );

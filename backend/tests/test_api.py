@@ -34,7 +34,7 @@ def make_jpeg(w=2400, h=1600, color=(200, 80, 40)) -> bytes:
 
 def test_seeded_catalogue(client):
     page = client.get("/api/images", params={"page_size": 12}).json()
-    assert page["total"] == 33 and len(page["items"]) == 12 and page["has_more"]
+    assert page["total"] == 37 and len(page["items"]) == 12 and page["has_more"]
     # Newest first matches the design's catalogue order.
     assert [i["code"] for i in page["items"][:3]] == ["AB-holi", "AB-2", "AB-7"]
     img = page["items"][0]
@@ -45,17 +45,31 @@ def test_seeded_catalogue(client):
         assert "immutable" in r.headers["cache-control"]
     cats = client.get("/api/categories").json()
     assert [c["name"] for c in cats] == ["People", "Travel", "Festivals", "Business", "Food", "Lifestyle"]
-    assert sum(c["count"] for c in cats) == 33 and all(c["cover_url"] for c in cats)
+    assert sum(c["count"] for c in cats) == 37 and all(c["cover_url"] for c in cats)
     cols = client.get("/api/collections").json()
     assert [(c["slug"], c["count"]) for c in cols] == [
         ("celebrations", 6), ("across-india", 9), ("everyday-india", 7), ("food-and-drink", 5),
-        ("in-the-workplace", 5), ("quiet-escapes", 6)]
+        ("in-the-workplace", 5), ("quiet-escapes", 6), ("uttarayan-in-ahmedabad", 4)]
     assert [c["slug"] for c in cols if c["featured"]] == ["celebrations", "across-india", "food-and-drink"]
     # Mosaics show the first three images in collection order.
     first = client.get("/api/images", params={"codes": "AB-5,AB-holi,AB-0"}).json()["items"]
     assert sorted(cols[0]["preview_urls"]) == sorted(i["url"] for i in first)
     kinds = client.get("/api/images", params={"kind": "illustration"}).json()
     assert kinds["total"] == 18
+
+
+def test_kites_join_an_existing_catalogue_once(client):
+    """Design v3.2's images are last in the gallery, and starting again never brings back a deleted one."""
+    from app.seed import add_kites, seed
+    last = client.get("/api/images", params={"page_size": 4, "page": 10}).json()["items"]
+    assert [i["code"] for i in last] == ["AB-kite4"]
+    kites = client.get("/api/images", params={"collection": "uttarayan-in-ahmedabad"}).json()
+    assert kites["total"] == 4 and [i["code"] for i in kites["items"]] == [f"AB-kite{n}" for n in (1, 2, 3, 4)]
+    before = client.get("/api/images").json()["total"]
+    seed()
+    add_kites()
+    assert client.get("/api/images").json()["total"] == before
+    assert len([c for c in client.get("/api/collections").json() if c["slug"] == "uttarayan-in-ahmedabad"]) == 1
 
 
 def test_search_and_filters(client):
@@ -68,12 +82,12 @@ def test_search_and_filters(client):
     # "photos" in the query restricts the type.
     holi_photos = client.get("/api/images", params={"q": "holi photos"}).json()
     assert holi_photos["total"] == 2 and {i["code"] for i in holi_photos["items"]} == {"AB-holi", "AB-0"}
-    assert client.get("/api/images", params={"q": "indian"}).json()["total"] == 33
+    assert client.get("/api/images", params={"q": "indian"}).json()["total"] == 37
     assert client.get("/api/images", params={"q": "!!!"}).json()["total"] == 0
     assert client.get("/api/images", params={"q": "zzzz"}).json()["total"] == 0
     assert client.get("/api/images", params={"q": '"); DROP TABLE images; --'}).status_code == 200
     travel = client.get("/api/images", params={"category": "travel"}).json()
-    assert travel["total"] == 10 and all(i["category_slug"] == "travel" for i in travel["items"])
+    assert travel["total"] == 11 and all(i["category_slug"] == "travel" for i in travel["items"])
     assert client.get("/api/images", params={"collection": "in-the-workplace"}).json()["total"] == 5
     cart = client.get("/api/images", params={"codes": "AB-9,AB-c93d"}).json()
     assert cart["total"] == 2
@@ -82,11 +96,11 @@ def test_search_and_filters(client):
 
 def test_moods_random_and_recommend(client):
     calm = client.get("/api/images", params={"mood": "calm", "page_size": 50}).json()
-    assert calm["total"] == 14 and all("calm" in i["moods"] for i in calm["items"])
-    assert client.get("/api/images", params={"q": "bright"}).json()["total"] == 9  # moods are searchable
+    assert calm["total"] == 15 and all("calm" in i["moods"] for i in calm["items"])
+    assert client.get("/api/images", params={"q": "bright"}).json()["total"] == 12  # moods are searchable
     assert client.get("/api/images", params={"mood": "sad"}).status_code == 422
-    rnd = client.get("/api/images", params={"sort": "random", "page_size": 33})
-    assert rnd.json()["total"] == 33 and rnd.headers["cache-control"] == "private, no-store"
+    rnd = client.get("/api/images", params={"sort": "random", "page_size": 37})
+    assert rnd.json()["total"] == 37 and rnd.headers["cache-control"] == "private, no-store"
 
     recs = client.get("/api/images/recommend", params={"codes": "AB-4,AB-9"}).json()
     codes = [r["code"] for r in recs]

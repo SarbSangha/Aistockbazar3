@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import Box from '../components/Box';
+import Discover from '../components/Discover';
 import Footer from '../components/Footer';
 import Guide from '../components/Guide';
 import Header from '../components/Header';
@@ -8,8 +9,11 @@ import Hero from '../components/Hero';
 import Library from '../components/Library';
 import Shelf from '../components/Shelf';
 import Studio from '../components/Studio';
+import Tray from '../components/Tray';
+import Weekly from '../components/Weekly';
 import { PreviewDialog } from '../components/dialogs';
-import { apiParams, blank, matches, normalize, reduceMotion, STUDIO_POOL } from '../lib';
+import { CartDialog, ShareDialog } from '../components/shop';
+import { apiParams, blank, fetchCodes, matches, normalize, reduceMotion, saveBlob, STUDIO_POOL } from '../lib';
 import { useStore } from '../store';
 import { track } from '../track';
 
@@ -41,7 +45,7 @@ function useSavedItems(active, saved) {
 }
 
 export default function Home() {
-  const { saved, toggleSaved, notify } = useStore();
+  const { saved, toggleSaved, notify, cart, compare, viewed, recent } = useStore();
   const [state, setState] = useState(blank);
   const [limit, setLimit] = useState(8);
   const [categories, setCategories] = useState([]);
@@ -138,12 +142,13 @@ export default function Home() {
 
   const change = useCallback((p = {}, scroll = true) => {
     setBox(null);
+    if (p.q) recent.add(p.q);
     const next = { ...blank(), ...p };
     setState(next);
     const plain = next.cat === 'All' && !next.group && !next.q && !next.personal && !next.favs && next.type === 'All images';
     setLimit(plain ? 8 : 16);
     if (scroll) requestAnimationFrame(() => library.current?.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'instant' : 'smooth' }));
-  }, []);
+  }, [recent.add]);
   const patch = useCallback((p) => setState((s) => ({ ...s, ...p })), []);
 
   const save = useCallback((item) => {
@@ -152,17 +157,75 @@ export default function Home() {
     if (!boxOpen.current) notify(on ? (local ? 'Added to Saved' : 'Saved for this visit') : 'Removed from Saved');
   }, [toggleSaved, notify]);
 
-  const preview = useCallback((item) => { track('image_view', item.code); openBox(PreviewDialog, { item }, 'wide detail'); }, [openBox]);
+  const preview = useCallback((item) => { track('image_view', item.code); viewed.add(item.code); openBox(PreviewDialog, { item }, 'wide detail'); }, [openBox, viewed.add]);
   const previewCode = useCallback((code) => {
     api.image(code).then((i) => preview(normalize(i))).catch(() => notify('That image is no longer in the catalogue.'));
   }, [preview, notify]);
+
+  const similar = useCallback(async (item) => {
+    track('similar', item.code);
+    try {
+      const items = (await api.similar(item.code, 12)).map(normalize);
+      change({ group: { title: `Similar to ${item.title}`, items } });
+    } catch (e) { notify(e.message); }
+  }, [change, notify]);
+
+  /** The free watermarked preview, straight from a card. */
+  const downloadPreview = useCallback(async (item) => {
+    notify('Preparing your preview…', 8000);
+    try {
+      saveBlob(await api.preview(item.code), `AIStockBazar-${item.code}-preview.jpg`);
+      track('preview_download', item.code);
+      notify('Preview downloaded');
+    } catch (e) { notify(e.message); }
+  }, [notify]);
+
+  const openCart = useCallback(() => { track('cart_view'); openBox(CartDialog, {}, 'wide'); }, [openBox]);
+  const addToCart = useCallback((item) => {
+    if (!cart.list.includes(item.code)) { cart.add(item.code); track('cart_add', item.code); }
+    openCart();
+  }, [cart, openCart]);
+
+  const toggleCompare = useCallback((item) => {
+    if (compare.list.includes(item.code)) { compare.remove(item.code); return; }
+    if (compare.list.length >= 4) { notify('Compare up to four images at once.'); return; }
+    compare.add(item.code);
+    track('compare', item.code);
+    setBox(null); // the tray at the bottom of the page shows it
+  }, [compare, notify]);
+
+  const share = useCallback((codes, title) => {
+    if (codes.length === 1) track('share', codes[0]);
+    openBox(ShareDialog, { codes, title });
+  }, [openBox]);
+
+  // Shared links: /#image=AB-2 opens that image, /#set=AB-2,AB-9 a shortlist.
+  const openHash = useRef(null);
+  openHash.current = () => {
+    const m = /^#(image|set)=([\w,-]+)$/.exec(decodeURIComponent(window.location.hash));
+    if (!m) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    fetchCodes(m[2].split(',')).then((items) => {
+      if (!items.length) notify('Those images are no longer in the catalogue.');
+      else if (items.length === 1) preview(items[0]);
+      else change({ group: { title: 'Shared shortlist', items } });
+    }).catch((e) => notify(e.message));
+  };
+  useEffect(() => {
+    const go = () => { try { openHash.current(); } catch { /* a malformed link */ } };
+    go();
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, []);
 
   const useArt = useCallback((item, layout) => setArt((a) => ({ item, layout: layout || a.layout })), []);
 
   const value = useMemo(() => ({
     state, limit, setLimit, results, categories, collections, change, patch, save, saved,
     preview, previewCode, openBox, closeBox, countFor, art, useArt, notify,
-  }), [state, limit, results, categories, collections, change, patch, save, saved, preview, previewCode, openBox, closeBox, countFor, art, useArt, notify]);
+    similar, downloadPreview, cart, openCart, addToCart, compare, toggleCompare, share,
+  }), [state, limit, results, categories, collections, change, patch, save, saved, preview, previewCode, openBox, closeBox, countFor, art, useArt, notify,
+    similar, downloadPreview, cart, openCart, addToCart, compare, toggleCompare, share]);
 
   return (
     <HomeContext.Provider value={value}>
@@ -173,10 +236,13 @@ export default function Home() {
         <Shelf />
         <Studio />
         <Guide />
+        <Discover />
+        <Weekly />
       </main>
+      <Tray />
       <Footer />
       <Box open={!!box} variant={box?.variant || ''} onClose={closeBox}>
-        {box && <box.Comp {...box.props} />}
+        {box && <box.Comp key={box.props.item?.code} {...box.props} />}
       </Box>
     </HomeContext.Provider>
   );

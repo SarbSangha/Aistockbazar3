@@ -1,12 +1,14 @@
-"""Seed the database with the option 3 catalogue: the design's 33 images, moods and collections.
+"""Seed the database with the option 3 catalogue: the design's 33 images, moods and collections,
+then the four Uttarayan images that design v3.2 added.
 
-Run:  python -m app.seed          (adds seed data if the database is empty)
+Run:  python -m app.seed          (adds seed data if the database is empty, and the v3.2 images if missing)
       python -m app.seed --reset  (deletes every image, category and collection first)
 
 Codes are "AB-" + the design's file name (AB-holi, AB-2, ...). The homepage hero links to
 AB-rajasthan, AB-alleppey and AB-holi, and Style Match starts from a few of the others,
-so keep those in the catalogue.
+so keep those in the catalogue. "More to explore" uses more of them (frontend/src/lib.js).
 """
+import hashlib
 import logging
 import sys
 from datetime import datetime, timedelta, timezone
@@ -71,6 +73,16 @@ COLLECTIONS = [
     ("Quiet escapes", "Backwaters, mountains and empty beaches.", False, "alleppey 6 1 c373 fda5 16d5"),
 ]
 
+# Added by design v3.2: "Fresh arrivals" on the homepage, and a collection of their own.
+KITES = [
+    ("kite1", "Ready for Uttarayan", "Festivals", "woman yellow kurta paper kite makar sankranti pink rooftop portrait", "bright"),
+    ("kite2", "Up on the terrace", "Festivals", "siblings brother sister kite happy makar sankranti rooftop family", "bright"),
+    ("kite3", "Til laddoos to share", "Food", "woman festive sweets sesame laddoo laddu plate makar sankranti dessert", "bright"),
+    ("kite4", "Kites over Ahmedabad", "Travel", "rooftop sky woman kite city makar sankranti", "calm"),
+]
+KITE_TERMS = " ahmedabad uttarayan kite festival gujarat people"
+KITE_COLLECTION = ("Uttarayan in Ahmedabad", "Kites, rooftops and til laddoos.")
+
 
 def code_for(stem: str) -> str:
     return f"AB-{stem}"
@@ -80,7 +92,54 @@ def slugify(name: str) -> str:
     return "-".join(name.lower().replace(",", "").replace("&", "and").split())
 
 
+def add_kites() -> None:
+    """Add the v3.2 images to a catalogue seeded from the design, once: the collection marks it as done,
+    so images the owner deletes later stay deleted."""
+    slug = slugify(KITE_COLLECTION[0])
+    with session_scope() as db:
+        services.write_lock(db, "catalogue")
+        if db.scalar(select(Collection.id).where(Collection.slug == slug)):
+            return
+        # Only where the design's own images are: leave a catalogue the owner built from scratch alone.
+        oldest = db.scalar(select(func.min(Image.created_at)).where(Image.code.in_([code_for(i[0]) for i in IMAGES])))
+        if oldest is None:
+            return
+        cats = {c.name: c.slug for c in db.scalars(select(Category))}
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        ids = []
+        for i, (stem, title, cat, terms, mood) in enumerate(KITES, 1):
+            image = db.scalars(select(Image).where(Image.code == code_for(stem))).first()
+            if image is None:
+                data = (SEED_DIR / f"{stem}.jpg").read_bytes()
+                image = services.find_duplicate(db, hashlib.sha256(data).hexdigest())  # already uploaded by hand
+            if image is None and cat in cats:
+                image = services.create_image(db, data, services.ImageMeta(
+                    title=title, category=cats[cat], tags=services.clean_tags((terms + KITE_TERMS).split()),
+                    kind="photo", price_inr=1499, code=code_for(stem), moods=[mood],
+                    created_at=oldest - timedelta(hours=i),  # last in the gallery, as in the design
+                ))
+            if image is not None:
+                ids.append(image.id)
+        name, description = KITE_COLLECTION
+        order = db.scalar(select(func.max(Collection.sort_order))) or 0
+        col = Collection(slug=slug, name=name, description=description, featured=False, sort_order=order + 1,
+                         cover_image_id=ids[0] if ids else None)
+        db.add(col)
+        db.flush()
+        if ids:
+            db.execute(collection_images.insert(), [
+                {"collection_id": col.id, "image_id": image_id, "added_at": now - timedelta(seconds=k)}
+                for k, image_id in enumerate(ids)
+            ])
+    log.info("Added %d Uttarayan images.", len(ids))
+
+
 def seed(reset: bool = False) -> None:
+    _seed_design(reset)
+    add_kites()
+
+
+def _seed_design(reset: bool) -> None:
     with session_scope() as db:
         if reset:
             for image in db.scalars(select(Image)):

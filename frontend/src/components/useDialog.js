@@ -13,7 +13,8 @@ export function useDialog(open, onClosed) {
   }, [open]);
   useEffect(() => {
     const d = ref.current;
-    const onClose = () => closed.current();
+    // The browser sends "close" a little late: if the dialog has been opened again by then, leave it open.
+    const onClose = () => { if (!d.open) closed.current(); };
     // Close on a click outside the box. The backdrop and the box's own padding are both the <dialog>
     // to the browser, so compare positions; the press must start outside too, or selecting text in
     // a field and letting go outside would close it.

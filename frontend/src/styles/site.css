@@ -1,11 +1,5 @@
-/* Pieces option 3 adds to the design: the account button, loading cards, the licence box in
-   the image dialog, the footer Plans link, and the white shell around /account and /admin. */
-
-/* header: Sign in / Account (sits next to Saved and looks like it) */
-#account{display:inline-flex;align-items:center;gap:8px;font-weight:500;white-space:nowrap}
-#account:hover{color:#d83827}
-#account[disabled]{opacity:.5;cursor:default}
-@media(max-width:760px){#account span{display:none}#account{min-width:27px;height:38px}}
+/* Pieces option 3 adds to the design: loading cards, the licence box in
+   the image dialog, the footer account link, and the white shell around /account and /admin. */
 
 /* gallery: placeholder cards while a page loads */
 .card.loading{background:linear-gradient(100deg,#f1efec 40%,#f8f7f5 50%,#f1efec 60%) 0 0/300% 100%;animation:shimmer 1.4s linear infinite}
@@ -18,10 +12,11 @@
 .licence p{margin:0;font-size:.92rem;line-height:1.45;color:#3a3b3c}
 .licence .ok{display:inline-flex;align-items:center;gap:6px;color:#1c7a3e;font-weight:600}
 .licence .ok svg{width:17px;height:17px}
+.licenceActions{display:flex;flex-wrap:wrap;gap:8px}
 .licence .note{color:var(--muted);font-size:.86rem}
 .licence .pill[disabled]{opacity:.6;cursor:wait}
 
-/* footer: Plans link styled like the footer buttons */
+/* footer: account link styled like the footer buttons */
 footer .footerLink{font-size:.91rem;color:#606060}
 footer .footerLink:hover{color:#d83827}
 

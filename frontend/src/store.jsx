@@ -18,6 +18,26 @@ function readSaved() {
   }
 }
 
+/** A list of codes or words kept in this browser, newest first. */
+function useKept(name, max) {
+  const key = `aistockbazar3:${name}`;
+  const [list, setList] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, max) : [];
+    } catch { return []; }
+  });
+  const now = useRef(list);
+  const set = useCallback((next) => {
+    now.current = next.slice(0, max);
+    setList(now.current);
+    try { localStorage.setItem(key, JSON.stringify(now.current)); } catch { /* kept for this visit */ }
+  }, [key, max]);
+  const add = useCallback((x) => set([x, ...now.current.filter((y) => y !== x)]), [set]);
+  const remove = useCallback((...xs) => set(now.current.filter((y) => !xs.includes(y))), [set]);
+  return useMemo(() => ({ list, add, remove }), [list, add, remove]);
+}
+
 export function StoreProvider({ children }) {
   const [notice, setNotice] = useState({ text: '', show: false });
   const timer = useRef(0);
@@ -42,7 +62,13 @@ export function StoreProvider({ children }) {
     return [on, local];
   }, []);
 
-  const value = useMemo(() => ({ notice, notify, saved, toggleSaved }), [notice, notify, saved, toggleSaved]);
+  const cart = useKept('cart', 100);
+  const compare = useKept('compare', 4);
+  const viewed = useKept('viewed', 45);
+  const recent = useKept('recent', 6); // searches
+
+  const value = useMemo(() => ({ notice, notify, saved, toggleSaved, cart, compare, viewed, recent }),
+    [notice, notify, saved, toggleSaved, cart, compare, viewed, recent]);
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 

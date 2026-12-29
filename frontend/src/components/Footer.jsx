@@ -3,6 +3,7 @@ import { jumpTo } from '../lib';
 import { useHome } from '../pages/Home';
 import { AboutDialog, CollectionsDialog } from './dialogs';
 import { Brand } from './Header';
+import { PricingDialog } from './shop';
 
 export default function Footer() {
   const h = useHome();
@@ -14,7 +15,9 @@ export default function Footer() {
         <button type="button" onClick={() => jumpTo('studio')}>Layout studio</button>
         <button type="button" onClick={() => jumpTo('guide')}>Usage guide</button>
         <button type="button" id="footerSets" onClick={() => h.openBox(CollectionsDialog, {}, 'wide')}>Collections</button>
-        <Link className="footerLink" to="/account">Plans</Link>
+        <button type="button" aria-haspopup="dialog" onClick={() => h.openBox(PricingDialog, {}, 'wide')}>Pricing</button>
+        <button type="button" onClick={h.openCart}>Cart{h.cart.list.length > 0 && ` (${h.cart.list.length})`}</button>
+        <Link className="footerLink" to="/account">My dashboard</Link>
         <button type="button" id="info" onClick={() => h.openBox(AboutDialog)}>About</button>
       </div>
     </footer>

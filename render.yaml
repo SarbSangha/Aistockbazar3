@@ -1,7 +1,7 @@
 # Render Blueprint for AIStockBazar option 3:
 # New > Blueprint, pick the option 3 repository, and Render creates the service.
 #
-# The free plan's disk is wiped on every deploy: the 33 design images are seeded again on
+# The free plan's disk is wiped on every deploy: the 37 design images are seeded again on
 # start, but uploads, customer accounts, plans and licences only survive with external
 # storage. For a lasting site set, under the service's Environment tab:
 #   DATABASE_URL       a Postgres URL (Render Postgres, Neon, Supabase, ...)
