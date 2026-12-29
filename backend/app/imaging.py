@@ -133,6 +133,26 @@ def palette_from_file(data: bytes) -> bytes:
     return palette_of(im)
 
 
+def small_jpeg(data: bytes, size: int = 1024) -> bytes:
+    """A small plain JPEG for the AI to read (describe.py): upright, on white, no EXIF or location."""
+    try:
+        im = Image.open(io.BytesIO(data), formats=list(FORMATS))
+        im.draft("RGB", (size * 2, size * 2))
+        im = ImageOps.exif_transpose(im)
+        if im.mode in ("RGBA", "LA", "P"):
+            im = im.convert("RGBA")
+            white = Image.new("RGBA", im.size, (255, 255, 255, 255))
+            white.alpha_composite(im)
+            im = white
+        im = im.convert("RGB")
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError) as e:
+        raise InvalidImage("The image could not be read") from e
+    im.thumbnail((size, size), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    return buf.getvalue()
+
+
 @lru_cache(maxsize=8)
 def _font(size: int) -> ImageFont.ImageFont:
     for name in ("DejaVuSans-Bold.ttf", "arialbd.ttf", "Arial Bold.ttf"):

@@ -113,6 +113,25 @@ and account.
 
 Moods in the upload form are the design's **Warm, Calm and Bright**.
 
+### AI details
+
+With a Claude API key on the server, the upload page fills in each image's title, description,
+category, tags, moods and type, so photos with random file names can still be found by search.
+
+- Up to 40 files: each image is read as soon as it is added. Check the forms, then press Upload.
+- More than 40: each image is read as it uploads. Those the AI has doubts about are saved as drafts;
+  filter the Library by Drafts, tick them and press **Publish selected**.
+- The AI does not guess places or events. Write what you know in the note above the drop area first.
+- Fields you typed, and the category, moods or type chosen for the batch, are never replaced.
+- Files already on the site are skipped before they are read, so they cost nothing.
+
+Turn it on with `ANTHROPIC_API_KEY` in the host's environment. Locally, put `ANTHROPIC_API_KEY=...`
+in `backend/.env` (ignored by git) and start with `uvicorn app.main:app --reload --port 8020 --env-file .env`.
+`AI_MODEL` changes the model (default `claude-opus-5-6`). Every image read is billed to the key's
+account, contributors' uploads included, so set a spend limit in the Claude Console. A 1024 px copy
+without location data is sent to Anthropic, which may keep it for up to 30 days. If the model's safety
+check declines a picture, another Claude model is tried automatically (`fallbacks` in `app/describe.py`).
+
 To send thousands of images to the live site from any computer with Python 3.9+:
 
 ```bash

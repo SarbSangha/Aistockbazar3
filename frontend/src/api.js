@@ -102,6 +102,14 @@ export const adminApi = {
   images: (params = {}) => request(`/api/images?${query(params)}`),
   update: (code, changes) => request(`/api/images/${encodeURIComponent(code)}`, json('PATCH', changes)),
   remove: (code) => request(`/api/images/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+  /** AI suggestion for one image's details; saves nothing. */
+  describe(file, { note = '', sha256 = '' } = {}) {
+    const form = new FormData();
+    form.append('file', file, 'image.jpg');
+    form.append('note', note);
+    form.append('sha256', sha256);
+    return request('/api/admin/describe', { method: 'POST', body: form });
+  },
   createCategory: (name) => request('/api/categories', json('POST', { name })),
 
   stats: () => request('/api/admin/stats'),

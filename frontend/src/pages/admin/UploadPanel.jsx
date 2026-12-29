@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../../api';
 import Icon from './AdminIcon';
+import { limiter, readImage, withSuggestion } from './aiDetails';
 import TagInput from './TagInput';
 import ImageFields, { CategorySelect, EMPTY_FIELDS, KIND_OPTIONS, MoodPicker, titleFromFilename, validate } from './ImageFields';
 
 const PARALLEL = 2;
+// Images the AI reads at once. Each takes several seconds, mostly waiting.
+const READING = 4;
 // Past this many files the page lists them compactly: no previews or per-image forms,
 // every file takes the batch details, so thousands can be queued without freezing the browser.
 const BULK = 40;
@@ -25,6 +28,19 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
   itemsRef.current = items;
   const bulk = items.length > BULK;
 
+  // AI details: each image is read once and its form filled in, ready to check.
+  const [aiOn, setAiOn] = useState(!!session.ai);
+  const [note, setNote] = useState('');
+  const [aiStopped, setAiStopped] = useState(''); // set when no image can work (no key, no credit)
+  const [, setTurn] = useState(0);
+  const useAi = !!session.ai && aiOn;
+  const live = useRef({});
+  live.current = { defaults, note, useAi };
+  const mounted = useRef(true);
+  const asked = useRef(new Set()); // never read (and pay for) an image twice unless told to
+  const reading = useRef(0);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
   const patch = (id, change) => setItems((list) => list.map((it) => (it.id === id ? { ...it, ...change } : it)));
 
   const addFiles = (fileList) => {
@@ -41,6 +57,8 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
         progress: 0,
         error: problem,
         result: null,
+        ai: null, // { state: 'reading' | 'done' | 'error', suggestion?, error? }
+        touched: [], // fields the admin changed by hand; the AI leaves these alone
       };
     });
     setItems((list) => [...list, ...added]);
@@ -49,14 +67,64 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
   const remove = (id) => setItems((list) => list.filter((x) => x.id !== id));
   const removeWhere = (test) => setItems((list) => list.filter((x) => !test(x)));
 
-  // In a bulk batch every file uses the batch details as they are now, titled from its file name.
-  const fieldsFor = (it) => (bulk
-    ? { ...EMPTY_FIELDS, ...defaults, tags: [...defaults.tags], moods: [...defaults.moods], title: titleFromFilename(it.file.name) }
-    : it.fields);
+  // In a bulk batch every file uses the batch details as they are now, titled from its file name
+  // or described by the AI. There are no forms to check there, so what the AI doubts is kept as a draft.
+  const fieldsFor = (it, suggestion = it.ai?.suggestion) => {
+    if (!bulk) return it.fields;
+    const base = { ...EMPTY_FIELDS, ...defaults, tags: [...defaults.tags], moods: [...defaults.moods], title: titleFromFilename(it.file.name) };
+    if (!suggestion) return base;
+    const f = withSuggestion(base, suggestion, defaults);
+    return suggestion.issues.length ? { ...f, status: 'draft' } : f;
+  };
+
+  /** Read one image. Resolves to its suggestion, or null when there is none. */
+  const describe = async (it) => {
+    asked.current.add(it.id);
+    patch(it.id, { ai: { state: 'reading' } });
+    try {
+      const s = await readImage(it.file, live.current.note, () => mounted.current && live.current.useAi);
+      setItems((list) => list.map((x) => (x.id === it.id
+        ? { ...x, ai: { state: 'done', suggestion: s }, fields: withSuggestion(x.fields, s, live.current.defaults, x.touched) } : x)));
+      return { suggestion: s };
+    } catch (e) {
+      if (e.status === 401) onUnauthorized();
+      if (e.status === 409) {
+        patch(it.id, { state: 'exists', error: e.message, ai: null });
+        return { exists: true };
+      }
+      if (e.status === 503 || e.status === 401) setAiStopped(e.message);
+      patch(it.id, { ai: { state: 'error', error: e.message } });
+      return { error: e.message, stop: e.status === 503 || e.status === 401 };
+    }
+  };
+
+  const canRead = (it) => it.state === 'ready' && !it.ai && !asked.current.has(it.id);
+
+  // Small batches are read as soon as they are added. Bulk batches are read as they upload.
+  useEffect(() => {
+    if (!useAi || aiStopped || bulk || running) return;
+    while (reading.current < READING) {
+      const it = items.find(canRead);
+      if (!it) return;
+      reading.current += 1;
+      describe(it).finally(() => { reading.current -= 1; if (mounted.current) setTurn((n) => n + 1); });
+    }
+  });
+
+  const aiFailed = items.filter((it) => it.state === 'ready' && it.ai?.state === 'error');
+  const retryAi = () => {
+    setAiStopped('');
+    aiFailed.forEach((it) => asked.current.delete(it.id));
+    setItems((list) => list.map((it) => (it.ai?.state === 'error' ? { ...it, ai: null } : it)));
+  };
 
   const applyDefaults = () => setItems((list) => list.map((it) => (
     it.state === 'ready' || it.state === 'error'
-      ? { ...it, fields: { ...it.fields, ...defaults, tags: [...new Set([...it.fields.tags, ...defaults.tags])], moods: [...new Set([...it.fields.moods, ...defaults.moods])] } }
+      ? { ...it, fields: { ...it.fields, ...defaults,
+        // An empty batch category, or the untouched "Photo", must not wipe what is already filled in.
+        category: defaults.category || it.fields.category,
+        kind: it.ai?.state === 'done' && defaults.kind === 'photo' ? it.fields.kind : defaults.kind,
+        tags: [...new Set([...it.fields.tags, ...defaults.tags])], moods: [...new Set([...it.fields.moods, ...defaults.moods])] } }
       : it
   )));
 
@@ -83,12 +151,19 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
       document.removeEventListener('click', guard, true);
     };
   }, [unsaved]);
-  const invalid = pending.filter((it) => Object.keys(validate(fieldsFor(it))).length);
+  // In bulk the AI fills in details during the upload, so only the price can be wrong before it starts.
+  const invalid = pending.filter((it) => {
+    const errs = validate(fieldsFor(it));
+    if (bulk && useAi && !it.ai?.suggestion) delete errs.category;
+    return Object.keys(errs).length;
+  });
+  const beingRead = pending.filter((it) => it.ai?.state === 'reading').length;
+  const toRead = bulk || !useAi || aiStopped ? 0 : pending.filter((it) => it.ai?.state === 'reading' || canRead(it)).length;
   const done = items.filter((it) => it.state === 'done' || it.state === 'exists');
 
-  const uploadOne = async (it) => {
+  const uploadOne = async (it, suggestion) => {
     patch(it.id, { state: 'uploading', progress: 0, error: null });
-    const f = fieldsFor(it);
+    const f = fieldsFor(it, suggestion);
     try {
       const result = await adminApi.upload(it.file, {
         title: f.title.trim(), category: f.category, description: f.description.trim(), tags: f.tags,
@@ -117,20 +192,38 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
     setRunning(true);
     const queue = [...pending];
     let ok = 0;
+    const readFirst = bulk && useAi;
+    if (readFirst) setAiStopped('');
+    const send = limiter(PARALLEL); // full files are heavy for a small server; reading them is not
     const worker = async () => {
-      while (queue.length) {
+      while (queue.length && mounted.current) {
         const it = queue.shift();
         const current = itemsRef.current.find((x) => x.id === it.id);
-        if (current && await uploadOne(current)) ok += 1;
+        if (!current) continue;
+        let suggestion = current.ai?.suggestion;
+        if (readFirst && !suggestion) {
+          const res = await describe(current);
+          if (res.stop) queue.length = 0; // no other image would work either
+          if (res.exists || res.stop) continue;
+          suggestion = res.suggestion;
+          // Never publish a random file name as the title: leave it for another try.
+          const missing = !suggestion ? res.error
+            : !defaults.category && !suggestion.category ? 'No category fits. Choose one for this batch, then upload again' : '';
+          if (missing) { patch(it.id, { state: 'error', error: missing }); continue; }
+        }
+        if (await send(() => uploadOne(current, suggestion))) ok += 1;
       }
     };
-    await Promise.all(Array.from({ length: PARALLEL }, worker));
+    await Promise.all(Array.from({ length: readFirst ? READING : PARALLEL }, worker));
     setRunning(false);
     if (ok) onUploaded(ok);
   };
 
   return (
     <div className="col g24">
+      <AiCard session={session} on={aiOn} onToggle={setAiOn} note={note} onNote={setNote} disabled={running}
+        stopped={useAi ? aiStopped : ''} onRetry={retryAi} />
+
       <div className={`dropzone ${dragging ? 'is-over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
@@ -150,8 +243,8 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
           <div>
             <h2 id="defaults-h" className="t-h3">Details for this batch</h2>
             <p className="t-sm muted">{bulk
-              ? `With more than ${BULK} files, every image gets these details and a title from its file name.`
-              : 'New files start with these. Change any image below on its own.'}</p>
+              ? `With more than ${BULK} files, every image gets these details${useAi ? '. The AI adds the rest as each one uploads.' : ' and a title from its file name.'}`
+              : `New files start with these${useAi ? ', and the AI fills in the rest' : ''}. Change any image below on its own.`}</p>
           </div>
           {!bulk && (
             <button type="button" className="btn btn-sm" disabled={!pending.length} onClick={applyDefaults}>
@@ -212,9 +305,13 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
           <div className="row between g16 upload-bar">
             <p className="t-sm">
               <strong>{items.length}</strong> file{items.length === 1 ? '' : 's'} · {pending.length} waiting · {done.length} uploaded
+              {toRead > 0 && <span className="muted" aria-live="polite"> · AI is reading {toRead}</span>}
               {showErrors && invalid.length > 0 && <span className="err-text"> · {bulk ? 'pick a category for this batch' : `${invalid.length} need details`}</span>}
             </p>
             <div className="row g8">
+              {!bulk && !aiStopped && useAi && aiFailed.length > 0 && (
+                <button type="button" className="btn btn-sm" disabled={running} onClick={retryAi}><Icon name="spark" />Read {aiFailed.length} again</button>
+              )}
               {done.length > 0 && (
                 <button type="button" className="btn btn-sm btn-ghost" disabled={running}
                   onClick={() => removeWhere((it) => it.state === 'done' || it.state === 'exists')}>Clear uploaded</button>
@@ -222,16 +319,20 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
               {bulk && !running && items.some((it) => it.state !== 'uploading') && (
                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => setItems([])}>Clear all</button>
               )}
-              <button type="button" className="btn btn-primary" disabled={running || !pending.length} onClick={uploadAll}>
-                {running ? <><span className="spinner" />Uploading…</> : <><Icon name="upload" />Upload {pending.length || ''}</>}
+              <button type="button" className="btn btn-primary" disabled={running || !pending.length || toRead > 0 || beingRead > 0} onClick={uploadAll}>
+                {running ? <><span className="spinner" />Uploading…</> : toRead > 0 || beingRead > 0 ? <><span className="spinner" />Reading images…</> : <><Icon name="upload" />Upload {pending.length || ''}</>}
               </button>
             </div>
           </div>
 
-          {bulk ? <BulkList items={items} running={running} onRemove={remove} /> : items.map((it) => (
+          {bulk ? <BulkList items={items} running={running} useAi={useAi} onRemove={remove} /> : items.map((it) => (
             <UploadItem key={it.id} it={it} categories={categories} reloadCategories={reloadCategories}
               showErrors={showErrors} running={running}
-              onChange={(fields) => patch(it.id, { fields })} onRemove={() => remove(it.id)}
+              onReadAgain={useAi && !aiStopped ? () => describe(it) : null}
+              onChange={(fields) => patch(it.id, {
+                fields,
+                touched: [...new Set([...it.touched, ...Object.keys(fields).filter((k) => fields[k] !== it.fields[k])])],
+              })} onRemove={() => remove(it.id)}
               onRetry={() => uploadOne(it).then((ok) => ok && onUploaded(1))} />
           ))}
         </section>
@@ -240,14 +341,70 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
   );
 }
 
+/** The switch for AI details, and a note telling it what the pictures cannot show. */
+function AiCard({ session, on, onToggle, note, onNote, disabled, stopped, onRetry }) {
+  if (!session.ai) {
+    return (
+      <div className="ai-card is-off">
+        <Icon name="spark" />
+        <p className="t-sm muted grow">
+          <strong>AI details are off.</strong> With a Claude API key on the server (<code>ANTHROPIC_API_KEY</code>), titles,
+          tags and categories are filled in for you.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <section className="ai-card col g12" aria-label="AI details">
+      <label className="checkrow">
+        <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
+        <span><strong>Fill in details with AI</strong> <span className="muted">Title, description, category, tags, moods and type. Check them before you upload.</span></span>
+      </label>
+      {on && (
+        <div className="field">
+          <label className="t-label" htmlFor="ai-note">What do you know about these images? (optional, write it before adding files)</label>
+          <input id="ai-note" className="input" value={note} maxLength={500} disabled={disabled} onChange={(e) => onNote(e.target.value)}
+            placeholder="e.g. Diwali at home in Jaipur. The AI does not guess places or events." />
+        </div>
+      )}
+      {stopped && (
+        <div className="alert" role="alert">
+          <Icon name="alert" /><span className="grow">{stopped}</span>
+          <button type="button" className="btn btn-sm" disabled={disabled} onClick={onRetry}>Try again</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What the AI did for one image, and what it wants a person to look at. */
+function AiStatus({ it, onReadAgain }) {
+  const { ai } = it;
+  if (!ai) return null;
+  if (ai.state === 'reading') return <p className="ai-line" role="status"><span className="spinner dark" />AI is reading this image…</p>;
+  const again = onReadAgain && <button type="button" className="btn btn-sm btn-ghost" onClick={onReadAgain}>Read again</button>;
+  if (ai.state === 'error') return <div className="alert warn"><Icon name="alert" /><span className="grow">{ai.error}</span>{again}</div>;
+  const s = ai.suggestion;
+  const look = [...s.issues];
+  if (!it.fields.category) look.push('No category fits: choose one');
+  if (s.people && !it.fields.model_released) look.push('Shows a recognisable person: tick Model released only with a signed release');
+  return look.length ? (
+    <div className="alert warn"><Icon name="alert" /><span className="grow">{look.join('. ')}.</span>{again}</div>
+  ) : (
+    <p className="ai-line"><Icon name="spark" /><span className="grow">Filled in by AI. Check it before you upload.</span>{again}</p>
+  );
+}
+
 /** Thousands of files: a running total, the problems in full, and a short look at what is waiting. */
-function BulkList({ items, running, onRemove }) {
+function BulkList({ items, running, useAi, onRemove }) {
   const by = (s) => items.filter((it) => it.state === s);
   const done = by('done');
   const exists = by('exists');
   const failed = [...by('error'), ...by('rejected')];
   const sending = by('uploading');
-  const waiting = by('ready');
+  const reading = by('ready').filter((it) => it.ai?.state === 'reading');
+  const waiting = by('ready').filter((it) => it.ai?.state !== 'reading');
+  const drafts = done.filter((it) => it.ai?.suggestion?.issues.length);
   const finished = done.length + exists.length + failed.length;
   const total = items.length;
   return (
@@ -259,8 +416,10 @@ function BulkList({ items, running, onRemove }) {
         </div>
         <p className="t-sm">
           <strong>{done.length}</strong> uploaded · {exists.length} already on the site · {failed.length} failed
-          · {sending.length} sending · {waiting.length} waiting
+          {useAi && <> · {reading.length} being read</>} · {sending.length} sending · {waiting.length} waiting
         </p>
+        {useAi && <p className="t-meta">Images the AI has doubts about are saved as drafts. Check and publish them in the Library.</p>}
+        {drafts.length > 0 && <p className="t-sm"><strong>{drafts.length}</strong> saved as draft{drafts.length === 1 ? '' : 's'} to check</p>}
         {running && <p className="t-meta">Keep this tab open until the batch finishes. Leaving it stops the uploads.</p>}
       </div>
       {failed.length > 0 && (
@@ -310,7 +469,7 @@ function usePreview(file) {
   return url;
 }
 
-function UploadItem({ it, categories, reloadCategories, showErrors, running, onChange, onRemove, onRetry }) {
+function UploadItem({ it, categories, reloadCategories, showErrors, running, onReadAgain, onChange, onRemove, onRetry }) {
   const errors = showErrors ? validate(it.fields) : {};
   const busy = it.state === 'uploading';
   const url = usePreview(it.file);
@@ -376,6 +535,7 @@ function UploadItem({ it, categories, reloadCategories, showErrors, running, onC
             <button type="button" className="btn btn-sm" disabled={running} onClick={onRetry}>Try again</button>
           </div>
         )}
+        <AiStatus it={it} onReadAgain={busy || running ? null : onReadAgain} />
         <ImageFields idp={`u${it.id}`} value={it.fields} onChange={onChange} categories={categories}
           onCategoryCreated={reloadCategories} errors={errors} disabled={busy} />
       </div>

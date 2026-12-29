@@ -70,6 +70,13 @@ PAYMENT_INSTRUCTIONS = os.getenv(
 )
 # How long browsing activity (activity.py) is kept.
 ACTIVITY_DAYS = max(1, int(os.getenv("ACTIVITY_DAYS", "365")))
+
+# --- AI details -----------------------------------------------------------------------
+# A Claude API key lets the admin upload page fill in titles, tags and categories (describe.py).
+# Unset turns the feature off. Every image read is billed to the key's account.
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip() or None
+AI_MODEL = os.getenv("AI_MODEL", "").strip() or "claude-opus-5-6"
+
 SEED_ON_START = os.getenv("SEED_ON_START", "1") == "1"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(levelname)s %(name)s: %(message)s")

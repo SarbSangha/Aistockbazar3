@@ -13,6 +13,7 @@ const PATHS = {
   edit: (<><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="m13.5 6.5 4 4" /></>),
   trash: (<><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" /></>),
   plus: <path d="M12 5v14M5 12h14" />,
+  spark: (<><path d="M11 3.5 13 10l6.5 2-6.5 2-2 6.5L9 14l-6.5-2L9 10l2-6.5z" /><path d="M19 3v4M17 5h4" /></>),
   alert: (<><path d="M12 3 2.5 20h19L12 3z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
 };
 

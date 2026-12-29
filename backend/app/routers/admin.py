@@ -4,12 +4,12 @@ import secrets
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import activity, billing, services
+from .. import activity, billing, describe, imaging, services
 from ..auth import (
     STAFF_ROLES, Staff, audit, end_all_sessions, has_owner, hash_password, optional_staff, password_problem,
     require_admin, require_owner, start_session, _token_ok,
@@ -17,7 +17,7 @@ from ..auth import (
 from ..config import ADMIN_TOKEN, MAX_UPLOAD_BYTES
 from ..db import get_db
 from ..models import (
-    AuditEvent, AuthSession, CreditGrant, Image, Licence, Payment, Plan, PlanRequest, Subscription, User,
+    AuditEvent, AuthSession, Category, CreditGrant, Image, Licence, Payment, Plan, PlanRequest, Subscription, User,
 )
 from .accounts import clean_email, licence_out, user_out
 
@@ -50,8 +50,38 @@ def admin_session(response: Response, staff: Staff | None = Depends(optional_sta
         "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
         "kinds": list(services.KINDS), "moods": list(services.MOODS),
         "types": ["image/jpeg", "image/png", "image/webp"],
+        "ai": describe.available(),
         "pending_requests": db.scalar(select(func.count()).select_from(PlanRequest).where(PlanRequest.status == "pending")),
     }
+
+
+# A plain `def`: it waits several seconds for Claude in a worker thread, not on the event loop.
+@router.post("/describe", response_model=describe.Suggestion)
+def describe_image(
+    file: UploadFile = File(..., description="The image, or a small copy of it"),
+    note: str = Form(default="", max_length=500, description="What the uploader knows, e.g. the place or event"),
+    sha256: str = Form(default="", max_length=64, description="Of the original file: skips images already on the site"),
+    staff: Staff = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Suggest title, tags, category and the rest for one image. Saves nothing. 503 means no image will work."""
+    if sha256 and (code := db.scalar(select(Image.code).where(Image.sha256 == sha256.lower()))):
+        raise HTTPException(status_code=409, detail=f"Already on the site as {code}")
+    categories = [(c.slug, c.name) for c in db.scalars(select(Category).order_by(Category.sort_order, Category.id))]
+    db.commit()  # hand the database connection back while Claude reads the picture
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"Image is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB")
+    try:
+        with services.processing_slot():
+            small = imaging.small_jpeg(data)
+        return describe.suggest(small, categories, note)
+    except (imaging.InvalidImage, describe.Unreadable) as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except describe.Busy as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
+    except describe.NotAvailable as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 class SetupIn(BaseModel):

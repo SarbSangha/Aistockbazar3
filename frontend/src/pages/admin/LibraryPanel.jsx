@@ -15,6 +15,8 @@ export default function LibraryPanel({ categories, reloadCategories, refreshKey,
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const seq = useRef(0);
+  const [picked, setPicked] = useState(() => new Set());
+  const [saving, setSaving] = useState(null); // { done, total } while many are changed
 
   const fail = useCallback((e) => {
     if (e.status === 401) onUnauthorized();
@@ -36,8 +38,44 @@ export default function LibraryPanel({ categories, reloadCategories, refreshKey,
   }, [query, status, category, fail]);
 
   useEffect(() => { load(1); }, [load, refreshKey]);
+  useEffect(() => { setPicked(new Set()); }, [query, status, category]);
+
 
   const replace = (img) => setData((d) => ({ ...d, items: d.items.map((x) => (x.code === img.code ? img : x)) }));
+
+  const chosen = data.items.filter((img) => picked.has(img.code));
+  const pick = (code) => setPicked((old) => { const next = new Set(old); if (!next.delete(code)) next.add(code); return next; });
+
+  /** Publish or hide every ticked image. What fails stays ticked. */
+  const setMany = async (to) => {
+    const queue = chosen.filter((img) => img.status !== to);
+    const total = queue.length;
+    let done = 0;
+    let problem = null;
+    setSaving({ done, total }); setError('');
+    const worker = async () => {
+      while (queue.length) {
+        const img = queue.shift();
+        try {
+          replace(await adminApi.update(img.code, { status: to }));
+          done += 1;
+          setPicked((old) => { const next = new Set(old); next.delete(img.code); return next; });
+          setSaving({ done, total });
+        } catch (e) {
+          problem = e;
+          if (e.status === 401) queue.length = 0;
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    setSaving(null);
+    if (done) {
+      const one = done === 1;
+      notify(to === 'published' ? `${done} image${one ? ' is' : 's are'} live` : `${done} image${one ? ' is now a draft' : 's are now drafts'}`);
+    }
+    if (problem) fail(problem);
+    else setPicked(new Set());
+  };
 
   const toggleStatus = async (img) => {
     try {
@@ -83,9 +121,29 @@ export default function LibraryPanel({ categories, reloadCategories, refreshKey,
       <p className="t-sm muted" aria-live="polite">{loading && !data.items.length ? 'Loading…' : `${formatCount(data.total)} image${data.total === 1 ? '' : 's'}`}</p>
       {error && <div className="alert" role="alert"><Icon name="alert" /><span>{error}</span></div>}
 
+      {data.items.length > 0 && (
+        <div className="row g12 lib-many">
+          <label className="checkrow">
+            <input type="checkbox" checked={chosen.length === data.items.length} disabled={!!saving}
+              ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < data.items.length; }}
+              onChange={() => setPicked(chosen.length === data.items.length ? new Set() : new Set(data.items.map((i) => i.code)))} />
+            <span>{chosen.length ? `${chosen.length} selected` : `Select all ${data.items.length} shown`}</span>
+          </label>
+          {saving ? <span className="t-sm muted" role="status">Saving {saving.done} of {saving.total}…</span> : chosen.length > 0 && (
+            <>
+              <button type="button" className="btn btn-sm btn-primary" disabled={chosen.every((i) => i.status === 'published')}
+                onClick={() => setMany('published')}>Publish selected</button>
+              <button type="button" className="btn btn-sm" disabled={chosen.every((i) => i.status === 'draft')}
+                onClick={() => setMany('draft')}>Make drafts</button>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="admin-card lib-list">
         {data.items.map((img) => (
-          <LibraryRow key={img.code} img={img} onEdit={() => setEditing(img)} onToggle={() => toggleStatus(img)} onDelete={() => remove(img)} />
+          <LibraryRow key={img.code} img={img} picked={picked.has(img.code)} onPick={() => pick(img.code)} busy={!!saving}
+            onEdit={() => setEditing(img)} onToggle={() => toggleStatus(img)} onDelete={() => remove(img)} />
         ))}
         {!loading && !data.items.length && <p className="t-sm muted" style={{ padding: 24 }}>No images match.</p>}
       </div>
@@ -105,7 +163,7 @@ export default function LibraryPanel({ categories, reloadCategories, refreshKey,
   );
 }
 
-function LibraryRow({ img, onEdit, onToggle, onDelete }) {
+function LibraryRow({ img, picked, onPick, busy, onEdit, onToggle, onDelete }) {
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     if (!confirming) return undefined;
@@ -115,6 +173,7 @@ function LibraryRow({ img, onEdit, onToggle, onDelete }) {
 
   return (
     <div className="lib-row">
+      <input type="checkbox" className="lib-pick" checked={picked} disabled={busy} onChange={onPick} aria-label={`Select ${img.title}`} />
       <img className="lib-thumb" src={mediaUrl(img.thumb_url)} alt="" loading="lazy" style={{ backgroundColor: img.color }} />
       <div className="grow" style={{ minWidth: 0 }}>
         <p className="medium lib-title">{img.title}</p>
