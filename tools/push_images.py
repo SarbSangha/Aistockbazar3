@@ -47,13 +47,15 @@ class ApiError(Exception):
 
 
 class Site:
-    def __init__(self, base: str, token: str, timeout: int = 300):
+    def __init__(self, base: str, token: str = "", timeout: int = 300, session: str = ""):
+        """Signs in with the admin token, or with a staff member's session (the PC app, uploader/)."""
         self.base = base.rstrip("/")
-        self.token = token
+        self.auth = ({"Cookie": f"aisb_session={session}", "X-Requested-With": "aisb"} if session
+                     else {"X-Admin-Token": token})
         self.timeout = timeout
 
     def call(self, method: str, path: str, body: bytes | None = None, content_type: str | None = None, tries: int = 6):
-        headers = {"X-Admin-Token": self.token, "Accept": "application/json", "User-Agent": "aistockbazar-push"}
+        headers = {**self.auth, "Accept": "application/json", "User-Agent": "aistockbazar-push"}
         if content_type:
             headers["Content-Type"] = content_type
         delay = 5

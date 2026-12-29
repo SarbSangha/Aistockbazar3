@@ -132,6 +132,12 @@ account, contributors' uploads included, so set a spend limit in the Claude Cons
 without location data is sent to Anthropic, which may keep it for up to 30 days. If the model's safety
 check declines a picture, another Claude model is tried automatically (`fallbacks` in `app/describe.py`).
 
+### PC uploader
+
+`uploader/` is a Windows app for filling the catalogue: choose a folder, Claude Code on that PC writes
+the details, and the images go to the site through the admin API. It needs no Claude API key. See
+`uploader/README.md`.
+
 To send thousands of images to the live site from any computer with Python 3.9+:
 
 ```bash

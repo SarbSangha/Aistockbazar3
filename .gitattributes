@@ -9,3 +9,4 @@
 *.zip binary
 *.pdf binary
 *.blend binary
+*.bat text eol=crlf
