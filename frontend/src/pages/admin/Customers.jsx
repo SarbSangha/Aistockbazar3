@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminApi, mediaUrl } from '../../api';
 import Icon from './AdminIcon';
+import { CustomerActivity } from './Browsing';
 import {
   ErrorNote, LoadMore, METHODS, Modal, Select, TempPassword, fmtDate, fmtDateTime, inr, per, planLine, useLoad, usePaged,
 } from './ui';
@@ -36,7 +37,7 @@ export default function CustomersPanel({ notify, plans, openCustomer }) {
               <span className="avatar">{(c.name || c.email)[0].toUpperCase()}</span>
               <span className="grow">
                 <span className="medium lib-title">{c.name || c.email}</span>
-                <span className="t-meta">{c.name ? `${c.email} · ` : ''}joined {fmtDate(c.created_at)}{c.google ? ' · Google' : ''}</span>
+                <span className="t-meta">{c.name ? `${c.email} · ` : ''}joined {fmtDate(c.created_at)}{c.last_seen ? ` · active ${fmtDateTime(c.last_seen)}` : ''}{c.google ? ' · Google' : ''}</span>
               </span>
               {c.status === 'disabled' && <span className="badge b-danger">Disabled</span>}
               {c.subscription ? <span className="badge b-accent">{c.subscription.plan.name}</span> : <span className="badge b-neutral">No plan</span>}
@@ -85,6 +86,7 @@ export function CustomerModal({ id, plans, initialPlanId, onClose, onChanged, no
   const { data, error, reload, setData } = useLoad(() => adminApi.customer(id), [id]);
   const [action, setAction] = useState(initialPlanId ? 'activate' : '');
   const [temp, setTemp] = useState(null);
+  const [view, setView] = useState('account');
   const [err, setErr] = useState('');
 
   const act = async (fn, okText) => {
@@ -116,6 +118,13 @@ export function CustomerModal({ id, plans, initialPlanId, onClose, onChanged, no
       </div>
       <ErrorNote text={err} />
       {temp && <TempPassword email={c.email} password={temp} onDone={() => setTemp(null)} />}
+
+      <div className="row g8" role="group" aria-label="Show">
+        {[['account', 'Plan and account'], ['activity', 'Browsing activity']].map(([k, label]) => (
+          <button type="button" key={k} className={`chip${view === k ? ' is-active' : ''}`} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>
+        ))}
+      </div>
+      {view === 'activity' ? <CustomerActivity id={id} /> : (<>
 
       <div className="cust-grid">
         <section className="admin-card col g8">
@@ -213,8 +222,23 @@ export function CustomerModal({ id, plans, initialPlanId, onClose, onChanged, no
         </section>
       )}
 
+      <section className="col g8">
+        <div className="row between g8">
+          <p className="t-label">Signed-in devices ({data.sessions.length})</p>
+          {data.sessions.length > 0 && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => act(() => adminApi.signOutCustomer(id), 'Signed out everywhere')}>Sign out everywhere</button>
+          )}
+        </div>
+        {data.sessions.length ? (
+          <ul className="acct-list">
+            {data.sessions.map((s) => <li key={s.id}><span>{s.device}</span><span className="t-meta">since {fmtDateTime(s.signed_in_at)}</span></li>)}
+          </ul>
+        ) : <p className="t-sm muted">Not signed in anywhere.</p>}
+      </section>
+
       <NotesAndAccess c={c} onSave={(body, text) => act(() => adminApi.updateCustomer(id, body), text)}
         onReset={async () => { setErr(''); try { setTemp((await adminApi.resetCustomerPassword(id)).temporary_password); } catch (x) { setErr(x.message); } }} />
+      </>)}
     </Modal>
   );
 }

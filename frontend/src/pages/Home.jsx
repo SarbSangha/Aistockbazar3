@@ -11,6 +11,7 @@ import Studio from '../components/Studio';
 import { PreviewDialog } from '../components/dialogs';
 import { apiParams, blank, matches, normalize, reduceMotion, STUDIO_POOL } from '../lib';
 import { useStore } from '../store';
+import { track } from '../track';
 
 const HomeContext = createContext(null);
 export const useHome = () => useContext(HomeContext);
@@ -103,6 +104,27 @@ export default function Home() {
     ? { items: filtered.slice(0, limit), total: filtered.length, loading: state.favs && savedItems === null, error: '' }
     : { items: feed.key === key ? feed.items.slice(0, limit) : [], total: feed.key === key ? feed.total : 0, loading: feed.loading || feed.key !== key, error: feed.error };
 
+  // Record what the visitor asked the gallery for, whichever control they used.
+  const seen = useRef(state);
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = state;
+    if (state.cat !== was.cat && state.cat !== 'All') track('category', state.cat);
+    if (state.group?.collection && state.group.collection !== was.group?.collection) track('collection', state.group.title);
+    if (state.favs && !was.favs) track('saved_view');
+    const none = blank();
+    const on = ['type', 'mood', 'format'].filter((k) => state[k] !== none[k]);
+    if (on.length && on.some((k) => state[k] !== was[k])) track('filter', on.map((k) => state[k]).join(', '));
+  }, [state]);
+  const searched = useRef('');
+  useEffect(() => {
+    if (!state.q) searched.current = '';
+    else if (!results.loading && !results.error && searched.current !== state.q) {
+      searched.current = state.q;
+      track('search', state.q, { value: results.total });
+    }
+  }, [state.q, results.loading, results.error, results.total]);
+
   /** How many images a set of filters would show (for the Filters dialog's button). */
   const countFor = useCallback(async (s) => {
     if (fixed) return fixed.filter((i) => matches(i, s)).length;
@@ -126,10 +148,11 @@ export default function Home() {
 
   const save = useCallback((item) => {
     const [on, local] = toggleSaved(item.code);
+    track(on ? 'save' : 'unsave', item.code);
     if (!boxOpen.current) notify(on ? (local ? 'Added to Saved' : 'Saved for this visit') : 'Removed from Saved');
   }, [toggleSaved, notify]);
 
-  const preview = useCallback((item) => openBox(PreviewDialog, { item }, 'wide detail'), [openBox]);
+  const preview = useCallback((item) => { track('image_view', item.code); openBox(PreviewDialog, { item }, 'wide detail'); }, [openBox]);
   const previewCode = useCallback((code) => {
     api.image(code).then((i) => preview(normalize(i))).catch(() => notify('That image is no longer in the catalogue.'));
   }, [preview, notify]);

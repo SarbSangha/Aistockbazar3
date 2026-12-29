@@ -1,8 +1,9 @@
-import { Suspense, lazy } from 'react';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import { Brand } from './components/Header';
 import Home from './pages/Home';
 import { useStore } from './store';
+import { track } from './track';
 
 const Admin = lazy(() => import('./pages/Admin'));
 const Account = lazy(() => import('./pages/Account'));
@@ -28,6 +29,8 @@ function Notice() {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
+  useEffect(() => { if (!pathname.startsWith('/admin')) track('page_view', pathname); }, [pathname]);
   return (
     <>
       <Routes>

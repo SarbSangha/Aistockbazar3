@@ -319,3 +319,26 @@ class AuditEvent(Base):
     target: Mapped[str] = mapped_column(String(200), default="")
     detail: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class ActivityEvent(Base):
+    """One thing a customer (or a signed-out visitor: no user_id) did on the site. See activity.py."""
+
+    __tablename__ = "activity_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    visit_id: Mapped[str] = mapped_column(String(40), default="")  # random, one per browser tab
+    kind: Mapped[str] = mapped_column(String(24))
+    subject: Mapped[str] = mapped_column(String(200), default="")  # image code, search words, plan slug, page...
+    value: Mapped[int | None] = mapped_column(Integer)  # search: how many images it found
+    detail: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped["User | None"] = relationship(lazy="joined")
+
+    __table_args__ = (
+        Index("ix_activity_user", "user_id", "created_at"),
+        Index("ix_activity_kind", "kind", "created_at"),
+        Index("ix_activity_created", "created_at"),
+    )

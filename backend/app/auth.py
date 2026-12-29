@@ -95,6 +95,8 @@ class Throttle:
     def fail(self, *keys: str) -> None:
         now = time.monotonic()
         with self._lock:
+            if len(self._hits) > 5000:  # forget keys with nothing recent
+                self._hits = {k: h for k, h in self._hits.items() if h and now - h[-1] < self.window}
             for k in keys:
                 self._hits.setdefault(k, []).append(now)
 

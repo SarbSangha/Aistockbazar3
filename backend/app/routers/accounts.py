@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .. import billing, imaging, services
+from .. import activity, billing, imaging, services
 from ..auth import (
     STAFF_ROLES, check_password, client_ip, current_user, end_all_sessions, end_session, hash_password,
     login_ip_throttle, login_throttle, optional_user, password_problem, signup_throttle, start_session, verify_google, _DUMMY_HASH,
@@ -36,6 +36,10 @@ def user_out(u: User) -> dict:
         "id": u.id, "email": u.email, "name": u.name, "role": u.role, "staff": u.role in STAFF_ROLES,
         "has_password": bool(u.password_hash), "google": bool(u.google_sub),
     }
+
+
+def _device(request: Request) -> str:
+    return activity.device(request.headers.get("user-agent", ""))
 
 
 # --- sign-in -------------------------------------------------------------------------------
@@ -87,6 +91,7 @@ def signup(body: SignUp, request: Request, response: Response, db: Session = Dep
     db.flush()
     signup_throttle.fail(f"ip:{ip}")  # counts sign-ups, not failures
     start_session(db, user, request, response)
+    activity.record(db, user, "signup", detail=_device(request))
     return {"user": user_out(user)}
 
 
@@ -109,6 +114,7 @@ def login(body: SignIn, request: Request, response: Response, db: Session = Depe
         raise HTTPException(status_code=403, detail="This account is disabled. Contact us for help.")
     login_throttle.clear(f"email:{email}")
     start_session(db, user, request, response)
+    activity.record(db, user, "login", detail=_device(request))
     return {"user": user_out(user)}
 
 
@@ -117,6 +123,7 @@ def google(body: GoogleIn, request: Request, response: Response, db: Session = D
     claims = verify_google(body.credential)
     sub, email = claims["sub"], claims["email"].strip().lower()
     services.write_lock(db)
+    kind = "login"
     user = db.scalars(select(User).where(User.google_sub == sub)).first()
     if user is None:
         user = db.scalars(select(User).where(User.email == email)).first()
@@ -126,14 +133,18 @@ def google(body: GoogleIn, request: Request, response: Response, db: Session = D
             user = User(email=email, name=(claims.get("name") or "")[:120], google_sub=sub, role="customer")
             db.add(user)
             db.flush()
+            kind = "signup"
     if user.status != "active":
         raise HTTPException(status_code=403, detail="This account is disabled. Contact us for help.")
     start_session(db, user, request, response)
+    activity.record(db, user, kind, detail=f"{_device(request)}, Google")
     return {"user": user_out(user)}
 
 
 @router.post("/auth/logout")
-def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+def logout(request: Request, response: Response, user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    if user is not None:
+        activity.record(db, user, "logout", detail=_device(request))
     end_session(db, request, response)
     return {"ok": True}
 
@@ -148,6 +159,7 @@ def change_password(body: PasswordChange, request: Request, response: Response,
     user.password_hash = hash_password(body.new)
     end_all_sessions(db, user.id)  # sign out everywhere else
     start_session(db, user, request, response)
+    activity.record(db, user, "password_change")
     return {"ok": True}
 
 
@@ -182,6 +194,7 @@ def request_plan(body: RequestIn, user: User = Depends(current_user), db: Sessio
                                                     PlanRequest.status == "pending")).first()
     if existing is None:
         db.add(PlanRequest(user_id=user.id, plan_id=plan.id, message=body.message.strip()))
+        activity.record(db, user, "plan_request", plan.slug, detail=body.message.strip())
     elif body.message.strip():
         existing.message = body.message.strip()
     db.flush()
@@ -190,8 +203,12 @@ def request_plan(body: RequestIn, user: User = Depends(current_user), db: Sessio
 
 @router.delete("/account/requests/{request_id}")
 def withdraw_request(request_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    db.execute(update(PlanRequest).where(PlanRequest.id == request_id, PlanRequest.user_id == user.id,
-                                         PlanRequest.status == "pending").values(status="withdrawn"))
+    req = db.scalars(select(PlanRequest).where(PlanRequest.id == request_id, PlanRequest.user_id == user.id,
+                                               PlanRequest.status == "pending")).first()
+    if req is not None:
+        req.status = "withdrawn"
+        activity.record(db, user, "plan_withdraw", req.plan.slug)
+        db.flush()
     return billing.account_summary(db, user)
 
 
@@ -229,6 +246,8 @@ def license_image(body: LicenceIn, user: User = Depends(current_user), db: Sessi
     if image is None:
         raise HTTPException(status_code=404, detail="Image not found")
     licence, spent = billing.license_image(db, user, image)
+    if spent:
+        activity.record(db, user, "licence", image.code)
     return {"licence": licence_out(licence), "spent": spent, "credits": billing.credits_left(db, user.id)}
 
 
@@ -247,5 +266,7 @@ def download_licensed(code: str, user: User = Depends(current_user), db: Session
     if isinstance(target, Path):
         if not target.is_file():
             raise HTTPException(status_code=404, detail="The image file is missing. Contact us and we'll send it.")
+        activity.record(db, user, "download", image.code)
         return FileResponse(target, filename=filename, headers={"Cache-Control": "private, no-store"})
+    activity.record(db, user, "download", image.code)
     return RedirectResponse(target, status_code=302)

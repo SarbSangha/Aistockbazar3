@@ -10,7 +10,7 @@ from sqlalchemy import text
 from . import config
 from .auth import warn_if_open
 from .db import engine, migrate
-from .routers import accounts, admin, catalog, images
+from .routers import accounts, activity, admin, catalog, images
 from .storage import IMMUTABLE, LocalStorage, get_storage
 
 
@@ -37,6 +37,7 @@ app.include_router(images.router)
 app.include_router(catalog.router)
 app.include_router(accounts.router)
 app.include_router(admin.router)
+app.include_router(activity.router)
 
 
 class CachedStatic(StaticFiles):

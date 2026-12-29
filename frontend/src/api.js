@@ -1,3 +1,5 @@
+import { flushActivity } from './track';
+
 const BASE = import.meta.env.VITE_API_BASE || '';
 
 // Sent on every call: the server refuses session-cookie changes without it (cross-site protection).
@@ -71,10 +73,11 @@ const query = (params = {}) => new URLSearchParams(
 export const authApi = {
   config: () => request('/api/auth/config'),
   me: () => request('/api/auth/me'),
-  signup: (body) => request('/api/auth/signup', json('POST', body)),
-  login: (body) => request('/api/auth/login', json('POST', body)),
-  google: (credential) => request('/api/auth/google', json('POST', { credential })),
-  logout: () => request('/api/auth/logout', json('POST')),
+  // Whoever is signed in when activity arrives is who did it, so send what is waiting before that changes.
+  signup: (body) => flushActivity().then(() => request('/api/auth/signup', json('POST', body))),
+  login: (body) => flushActivity().then(() => request('/api/auth/login', json('POST', body))),
+  google: (credential) => flushActivity().then(() => request('/api/auth/google', json('POST', { credential }))),
+  logout: () => flushActivity().then(() => request('/api/auth/logout', json('POST'))),
   changePassword: (body) => request('/api/auth/password', json('POST', body)),
   plans: () => request('/api/plans'),
   account: () => request('/api/account'),
@@ -107,6 +110,10 @@ export const adminApi = {
   updatePlan: (id, body) => request(`/api/admin/plans/${id}`, json('PATCH', body)),
   customers: (params) => request(`/api/admin/customers?${query(params)}`),
   customer: (id) => request(`/api/admin/customers/${id}`),
+  customerActivity: (id, params) => request(`/api/admin/customers/${id}/activity?${query(params)}`),
+  signOutCustomer: (id) => request(`/api/admin/customers/${id}/sign-out`, json('POST')),
+  browsing: (params) => request(`/api/admin/browsing?${query(params)}`),
+  insights: (params) => request(`/api/admin/insights?${query(params)}`),
   createCustomer: (body) => request('/api/admin/customers', json('POST', body)),
   updateCustomer: (id, body) => request(`/api/admin/customers/${id}`, json('PATCH', body)),
   resetCustomerPassword: (id) => request(`/api/admin/customers/${id}/password-reset`, json('POST')),

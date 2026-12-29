@@ -8,6 +8,7 @@ import {
   paintImage, plural, saveBlob, TYPES,
 } from '../lib';
 import { useHome } from '../pages/Home';
+import { track } from '../track';
 import { Img, SaveButton } from './Library';
 
 const fetchCodes = async (codes) => {
@@ -43,7 +44,8 @@ export function AboutDialog() {
     <>
       <h2 id="dialogTitle">About AIStockBazar</h2>
       <p className="desc">A catalogue of Indian stock images, including AI-generated imagery and illustrations. Use the watermarked previews to explore ideas and test layouts, then license the full-resolution original with a plan or image pack.</p>
-      <p className="desc">Search uses image tags. Style Match uses your picks in this visit. Colour search compares only a summary of your reference image’s colours; the file stays on your device. Saved images stay in this browser.</p>
+      <p className="desc">Search uses image tags. Style Match uses your picks in this visit. Colour search compares only a summary of your reference image’s colours; the file stays on your device. Your saved list stays in this browser.</p>
+      <p className="desc">We record searches, the images people view and save, and visits to the plans, to run accounts and improve the catalogue. While you’re signed in, this is kept with your account.</p>
     </>
   );
 }
@@ -144,6 +146,7 @@ export function PreviewDialog({ item }) {
   }, [item, crop]);
 
   const similar = async () => {
+    track('similar', item.code);
     try {
       const items = (await api.similar(item.code, 8)).map(normalize);
       h.change({ group: { title: `Similar to ${item.title}`, items } });
@@ -167,13 +170,14 @@ export function PreviewDialog({ item }) {
         <div className="previewActions">
           <SaveButton item={item} full />
           <a className="pill dark" id="download" href={href || undefined} aria-disabled={href ? undefined : 'true'}
+            onClick={() => href && track('preview_download', item.code, { detail: CROPS[crop][0] })}
             download={`AIStockBazar-${item.code}-${CROPS[crop][2]}.jpg`}>
             <Icon name="download" />{failed ? 'Preview unavailable' : 'Download preview'}
           </a>
         </div>
         <LicenceBox item={item} />
         <div className="detailExtras">
-          <button type="button" className="related" onClick={() => { h.closeBox(); h.useArt(item, CROPS[crop][3]); setTimeout(() => jumpTo('studio'), 30); }}>
+          <button type="button" className="related" onClick={() => { track('studio', item.code); h.closeBox(); h.useArt(item, CROPS[crop][3]); setTimeout(() => jumpTo('studio'), 30); }}>
             <Icon name="layout" />Try a layout
           </button>
           <button type="button" className="related" onClick={similar}><Icon name="spark" />Find similar</button>
@@ -279,6 +283,7 @@ export function MatchDialog() {
     setPicks(next);
     if (n < pairs.length - 1) { setN(n + 1); return; }
     setBusy(true);
+    track('style_match', '', { detail: next.map((i) => i.title).join(', ') });
     try {
       const recs = (await api.recommend(next.map((i) => i.code), 9)).map(normalize);
       h.change({ personal: [...recs.slice(0, 6), ...next, ...recs.slice(6)].slice(0, 12) });
@@ -337,6 +342,7 @@ export function PaletteDialog() {
         return im;
       })();
       const items = (await api.colourMatch(histogram(pic), item?.code)).map(normalize);
+      track('colour_search', '', { value: items.length });
       h.change({ group: { title: 'Similar colours', items } });
     } catch {
       setMsg('Unable to read that image. Try another one.');
@@ -398,7 +404,7 @@ export function ChooseArtDialog() {
       <p className="desc">{h.saved.length ? 'Your saved images appear first.' : 'Use any image from the catalogue.'}</p>
       <div className="libraryGrid">
         {(items || []).map((i) => (
-          <button type="button" key={i.code} aria-label={i.title} onClick={() => { h.useArt(i); h.closeBox(); }}><Img item={i} lazy /></button>
+          <button type="button" key={i.code} aria-label={i.title} onClick={() => { track('studio', i.code); h.useArt(i); h.closeBox(); }}><Img item={i} lazy /></button>
         ))}
       </div>
       {more && <div id="end"><button type="button" className="pill outline" onClick={loadMore}>Show more images</button></div>}
@@ -464,7 +470,8 @@ export function MoodboardDialog() {
       <h2 id="dialogTitle">Your moodboard</h2>
       <p className="desc">{plural(count, 'saved image')} · JPEG for internal review</p>
       <canvas id="board" ref={surface} width="1" height="1" />
-      <a className="dark pill" id="getBoard" href={href || undefined} aria-disabled={href ? undefined : 'true'} download="AIStockBazar-moodboard.jpg">
+      <a className="dark pill" id="getBoard" href={href || undefined} aria-disabled={href ? undefined : 'true'} download="AIStockBazar-moodboard.jpg"
+        onClick={() => href && track('moodboard', '', { value: count })}>
         <Icon name="download" />{error || 'Download moodboard'}
       </a>
     </>

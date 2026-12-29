@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import billing, services
+from .. import activity, billing, services
 from ..auth import (
     STAFF_ROLES, Staff, audit, end_all_sessions, has_owner, hash_password, optional_staff, password_problem,
     require_admin, require_owner, start_session, _token_ok,
@@ -17,7 +17,7 @@ from ..auth import (
 from ..config import ADMIN_TOKEN, MAX_UPLOAD_BYTES
 from ..db import get_db
 from ..models import (
-    AuditEvent, CreditGrant, Image, Licence, Payment, Plan, PlanRequest, Subscription, User,
+    AuditEvent, AuthSession, CreditGrant, Image, Licence, Payment, Plan, PlanRequest, Subscription, User,
 )
 from .accounts import clean_email, licence_out, user_out
 
@@ -177,11 +177,11 @@ def update_plan(plan_id: int, body: PlanUpdate, staff: Staff = Depends(require_o
 
 # --- customers ------------------------------------------------------------------------------------------
 
-def _customer_row(db: Session, u: User) -> dict:
+def _customer_row(db: Session, u: User, seen=None) -> dict:
     sub = billing.refresh(db, billing.active_subscription(db, u.id))
     return {
         **user_out(u), "status": u.status, "created_at": billing.aware(u.created_at),
-        "last_login_at": billing.aware(u.last_login_at),
+        "last_login_at": billing.aware(u.last_login_at), "last_seen": seen,
         "subscription": billing.subscription_out(sub if sub and sub.status == "active" else None),
         "credits": billing.credits_left(db, u.id),
     }
@@ -204,7 +204,8 @@ def list_customers(q: str | None = Query(default=None, max_length=120),
     elif show == "pending":
         stmt = stmt.where(User.id.in_(select(PlanRequest.user_id).where(PlanRequest.status == "pending")))
     rows, total = _page(stmt.order_by(User.created_at.desc(), User.id.desc()), db, page, page_size)
-    return {"items": [_customer_row(db, u) for u in rows], "total": total, "page": page, "has_more": page * page_size < total}
+    seen = activity.last_seen(db, [u.id for u in rows])
+    return {"items": [_customer_row(db, u, seen.get(u.id)) for u in rows], "total": total, "page": page, "has_more": page * page_size < total}
 
 
 def _customer(db: Session, user_id: int) -> User:
@@ -222,6 +223,8 @@ def customer_detail(user_id: int, staff: Staff = Depends(require_owner), db: Ses
     grants = db.scalars(select(CreditGrant).where(CreditGrant.user_id == user.id).order_by(CreditGrant.id.desc()).limit(50)).unique().all()
     payments = db.scalars(select(Payment).where(Payment.user_id == user.id).order_by(Payment.id.desc()).limit(50)).unique().all()
     licences = db.scalars(select(Licence).where(Licence.user_id == user.id).order_by(Licence.id.desc()).limit(24)).unique().all()
+    sessions = db.scalars(select(AuthSession).where(AuthSession.user_id == user.id, AuthSession.expires_at > billing.now_utc())
+                          .order_by(AuthSession.id.desc())).unique().all()
     return {
         "customer": {**user_out(user), "status": user.status, "notes": user.notes,
                      "created_at": billing.aware(user.created_at), "last_login_at": billing.aware(user.last_login_at)},
@@ -230,6 +233,8 @@ def customer_detail(user_id: int, staff: Staff = Depends(require_owner), db: Ses
         "all_grants": [billing.grant_out(g) for g in grants],
         "payments": [_payment_out(p) for p in payments],
         "recent_licences": [licence_out(x) for x in licences],
+        "sessions": [{"id": s.id, "device": activity.device(s.user_agent), "signed_in_at": billing.aware(s.created_at),
+                      "expires_at": billing.aware(s.expires_at)} for s in sessions],
     }
 
 
@@ -279,6 +284,15 @@ def reset_customer_password(user_id: int, staff: Staff = Depends(require_owner),
     end_all_sessions(db, user.id)
     audit(db, staff, "customer.password_reset", user.email)
     return {"temporary_password": password}
+
+
+@router.post("/customers/{user_id}/sign-out")
+def sign_out_customer(user_id: int, staff: Staff = Depends(require_owner), db: Session = Depends(get_db)):
+    """End every session this customer has, on all devices."""
+    user = _customer(db, user_id)
+    end_all_sessions(db, user.id)
+    audit(db, staff, "customer.sign_out", user.email)
+    return customer_detail(user_id, staff, db)
 
 
 class PaymentFields(BaseModel):
@@ -481,7 +495,7 @@ def reset_staff_password(user_id: int, staff: Staff = Depends(require_owner), db
 # --- activity -----------------------------------------------------------------------------------------------
 
 @router.get("/activity")
-def activity(page: int = Query(default=1, ge=1, le=1000), page_size: int = Query(default=50, ge=1, le=200),
+def staff_log(page: int = Query(default=1, ge=1, le=1000), page_size: int = Query(default=50, ge=1, le=200),
              staff: Staff = Depends(require_owner), db: Session = Depends(get_db)):
     rows, total = _page(select(AuditEvent).order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc()), db, page, page_size)
     return {"items": [{"id": e.id, "actor": e.actor_label, "action": e.action, "target": e.target, "detail": e.detail,

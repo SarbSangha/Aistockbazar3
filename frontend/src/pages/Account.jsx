@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { authApi, formatINR, mediaUrl } from '../api';
 import { useAuth } from '../auth';
 import { useStore } from '../store';
+import { track } from '../track';
 import Icon from './admin/AdminIcon';
 import '../styles/admin.css';
 
@@ -24,6 +25,7 @@ export default function Account() {
   useEffect(() => {
     if (hasPlans && window.location.hash === '#plans') document.getElementById('plans')?.scrollIntoView({ block: 'start' });
   }, [hasPlans]);
+  useEffect(() => { if (hasPlans) track('plans_view'); }, [hasPlans]);
 
   if (user === undefined) return <section className="wrap sec-pad"><p className="t-sm muted">Loading…</p></section>;
   if (!user) {
@@ -45,7 +47,7 @@ export default function Account() {
                   <p className="medium">{p.name}</p>
                   <p className="t-sm">{formatINR(p.price_inr)} {p.kind === 'subscription' ? `per ${per(p.interval_months)}` : `for ${p.credits} images`}</p>
                   <p className="t-meta">{p.description}</p>
-                  <button type="button" className="btn btn-sm" onClick={() => openSignIn({ mode: 'signup', reason: `Create an account to request the ${p.name} plan.` })}>Choose</button>
+                  <button type="button" className="btn btn-sm" onClick={() => { track('plan_choose', p.slug); openSignIn({ mode: 'signup', reason: `Create an account to request the ${p.name} plan.` }); }}>Choose</button>
                 </div>
               ))}
             </div>

@@ -80,7 +80,20 @@ Until online payment is added, choosing a plan files a request and shows
 
 The first visit to **`/admin`** creates the owner account (when the server has an `ADMIN_TOKEN`,
 it asks for it once). After that, owners manage requests, customers, plans, sales, uploads, the
-library, the team and the activity log; contributors can only upload and manage images.
+library, the team and the staff log; contributors can only upload and manage images.
+
+**Browsing** shows what people do on the site: searches (and which found nothing), images viewed,
+saved and downloaded, visits to the plans, plan requests, licences and sign-ins. Filter it by
+customer, plan, type of activity or period. A customer's own timeline is under Customers > the
+customer > Browsing activity; their signed-in devices, with "Sign out everywhere", are under Plan
+and account.
+
+- The browser sends browsing events in batches to `POST /api/activity` (`frontend/src/track.js`);
+  sign-ins, plan requests, licences and downloads are recorded by the server.
+- Signed-out visitors are recorded without a name and are not linked to an account later. Staff
+  and IP addresses are not recorded. The sign-up form and About dialog tell visitors about it.
+- Events are deleted after `ACTIVITY_DAYS` (default 365).
+
 Moods in the upload form are the design's **Warm, Calm and Bright**.
 
 To send thousands of images to the live site from any computer with Python 3.9+:

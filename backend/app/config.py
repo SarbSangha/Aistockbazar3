@@ -68,6 +68,8 @@ PAYMENT_INSTRUCTIONS = os.getenv(
     "PAYMENT_INSTRUCTIONS",
     "We'll email you payment details (UPI or bank transfer) and activate your plan once it's paid.",
 )
+# How long browsing activity (activity.py) is kept.
+ACTIVITY_DAYS = max(1, int(os.getenv("ACTIVITY_DAYS", "365")))
 SEED_ON_START = os.getenv("SEED_ON_START", "1") == "1"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(levelname)s %(name)s: %(message)s")

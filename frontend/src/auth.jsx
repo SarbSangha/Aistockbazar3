@@ -131,7 +131,7 @@ function SignInDialog({ state, onClose, onDone, googleClientId }) {
           <input type="password" required minLength={signup ? 8 : undefined} value={form.password} onChange={set('password')}
             autoComplete={signup ? 'new-password' : 'current-password'} maxLength={200} />
         </label>
-        {signup && <small>At least 8 characters.</small>}
+        {signup && <small>At least 8 characters. While you’re signed in, we keep a record of what you search, view and download with your account.</small>}
         {error && <p className="auth-error" role="alert">{error}</p>}
         <button type="submit" className="pill dark" disabled={busy}>{busy ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}</button>
       </form>

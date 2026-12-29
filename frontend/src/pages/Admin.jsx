@@ -4,6 +4,7 @@ import { GoogleButton, useAuth } from '../auth';
 import { useStore } from '../store';
 import Icon from './admin/AdminIcon';
 import { ActivityPanel, OverviewPanel, PlansPanel, RequestsPanel, SalesPanel } from './admin/Business';
+import BrowsingPanel from './admin/Browsing';
 import CustomersPanel, { CustomerModal } from './admin/Customers';
 import LibraryPanel from './admin/LibraryPanel';
 import TeamPanel from './admin/Team';
@@ -12,8 +13,8 @@ import { ErrorNote } from './admin/ui';
 import '../styles/admin.css';
 
 const OWNER_TABS = [
-  ['overview', 'Overview'], ['requests', 'Requests'], ['customers', 'Customers'], ['plans', 'Plans'], ['sales', 'Sales'],
-  ['upload', 'Upload'], ['library', 'Library'], ['team', 'Team'], ['activity', 'Activity'],
+  ['overview', 'Overview'], ['requests', 'Requests'], ['customers', 'Customers'], ['browsing', 'Browsing'], ['plans', 'Plans'], ['sales', 'Sales'],
+  ['upload', 'Upload'], ['library', 'Library'], ['team', 'Team'], ['activity', 'Staff log'],
 ];
 const CONTRIBUTOR_TABS = [['upload', 'Upload'], ['library', 'Library']];
 
@@ -95,6 +96,7 @@ export default function Admin() {
       {isOwner && panel('overview', <OverviewPanel key={changed} go={setTab} />)}
       {isOwner && panel('requests', <RequestsPanel key={changed} openCustomer={openCustomer} onChanged={businessChanged} notify={notify} />)}
       {isOwner && panel('customers', <CustomersPanel key={changed} notify={notify} plans={plans} openCustomer={openCustomer} />)}
+      {isOwner && panel('browsing', <BrowsingPanel plans={plans} openCustomer={openCustomer} />)}
       {isOwner && panel('plans', <PlansPanel plans={plans} reloadPlans={reloadPlans} notify={notify} />)}
       {isOwner && panel('sales', <SalesPanel key={changed} openCustomer={openCustomer} />)}
       {/* Upload and library stay mounted so switching tabs never loses a half-filled upload. */}
