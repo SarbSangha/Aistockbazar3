@@ -109,3 +109,9 @@ and it builds the `Dockerfile` (one container: FastAPI serving the built React a
 plan with a generated `ADMIN_TOKEN`. The free plan's disk is wiped on every deploy, so the
 catalogue is seeded again on start, and **uploads, customer accounts, plans and licences only
 last with `DATABASE_URL` (Postgres) and S3 storage set**, as described in `render.yaml`.
+
+Set both together, starting with an empty database. With Postgres alone, the database remembers
+images whose files the next deploy wipes, so every picture on the site breaks.
+
+To run the tests on Postgres, give each test file its own empty, throwaway database:
+`TEST_DATABASE_URL=postgresql://... python -m pytest -q tests/test_races.py`.

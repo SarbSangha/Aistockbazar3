@@ -7,6 +7,7 @@
 #   DATABASE_URL       a Postgres URL (Render Postgres, Neon, Supabase, ...)
 #   STORAGE=s3, S3_ENDPOINT_URL, S3_PUBLIC_BUCKET, S3_PRIVATE_BUCKET,
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, MEDIA_BASE_URL (public bucket / CDN URL)
+#   (Set the database and storage together: with Postgres alone, images break on the next deploy.)
 #   SEED_ON_START=0    once real images are loaded
 # Optional: GOOGLE_CLIENT_ID (Google sign-in), PAYMENT_INSTRUCTIONS.
 services:

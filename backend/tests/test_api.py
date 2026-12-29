@@ -1,6 +1,7 @@
 """API tests against a throwaway SQLite database and media folder.
 
 Run from backend/:  python -m pytest -q
+To test on Postgres, set TEST_DATABASE_URL to an empty, throwaway database.
 """
 import io
 import os
@@ -9,7 +10,7 @@ import tempfile
 import pytest
 
 _tmp = tempfile.mkdtemp(prefix="aisb-test-")
-os.environ.update(DATA_DIR=_tmp, DATABASE_URL="", STORAGE="local", ADMIN_TOKEN="secret", SEED_ON_START="1")
+os.environ.update(DATA_DIR=_tmp, DATABASE_URL=os.getenv("TEST_DATABASE_URL", ""), STORAGE="local", ADMIN_TOKEN="secret", SEED_ON_START="1")
 
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image as PILImage  # noqa: E402

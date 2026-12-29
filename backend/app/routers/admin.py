@@ -153,6 +153,7 @@ def create_plan(body: PlanIn, staff: Staff = Depends(require_owner), db: Session
     from .catalog import slugify
 
     slug = slugify(body.slug or body.name)
+    services.write_lock(db)
     if not slug or db.scalar(select(Plan.id).where(Plan.slug == slug)):
         raise HTTPException(status_code=409, detail="A plan with that name or slug exists")
     plan = Plan(**body.model_dump(exclude={"slug"}), slug=slug)
@@ -382,6 +383,7 @@ def list_requests(status: Literal["pending", "done", "declined", "withdrawn", "a
 
 @router.post("/requests/{request_id}/decline")
 def decline_request(request_id: int, staff: Staff = Depends(require_owner), db: Session = Depends(get_db)):
+    services.write_lock(db)
     req = db.get(PlanRequest, request_id)
     if req is None or req.status != "pending":
         raise HTTPException(status_code=404, detail="No pending request with that id")

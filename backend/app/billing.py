@@ -61,13 +61,16 @@ def refresh(db: Session, sub: Subscription | None, now: datetime | None = None) 
     if sub is None or sub.status != "active":
         return sub
     now = now or now_utc()
+    if now < aware(sub.current_period_end):
+        return sub
+    write_lock(db)
+    db.refresh(sub)  # another request may have just renewed it
     plan = sub.plan
-    while now >= aware(sub.current_period_end):
+    while sub.status == "active" and now >= aware(sub.current_period_end):
         start = aware(sub.current_period_end)
         if start >= aware(sub.paid_until):
             sub.status, sub.ended_at = "expired", start
             break
-        write_lock(db)
         end = add_months(start, plan.interval_months)
         sub.current_period_start, sub.current_period_end = start, end
         _period_grant(db, sub, plan, start, end)
@@ -214,11 +217,12 @@ def activate(db: Session, user: User, plan: Plan, periods: int, pay: PaymentIn, 
 
 
 def extend(db: Session, sub: Subscription, periods: int, pay: PaymentIn, staff: Staff) -> dict:
+    write_lock(db)
+    db.refresh(sub)
     if sub.status != "active":
         raise HTTPException(status_code=409, detail="This subscription has ended. Activate a new one instead.")
     if not 1 <= periods <= MAX_PERIODS:
         raise HTTPException(status_code=422, detail=f"Choose 1 to {MAX_PERIODS} periods")
-    write_lock(db)
     plan = sub.plan
     sub.paid_until = add_months(aware(sub.paid_until), plan.interval_months * periods)
     user = db.get(User, sub.user_id)
@@ -232,9 +236,10 @@ def extend(db: Session, sub: Subscription, periods: int, pay: PaymentIn, staff: 
 
 
 def cancel(db: Session, sub: Subscription, at_period_end: bool, staff: Staff, reason: str = "") -> dict:
+    write_lock(db)
+    db.refresh(sub)
     if sub.status != "active":
         raise HTTPException(status_code=409, detail="This subscription has already ended")
-    write_lock(db)
     user = db.get(User, sub.user_id)
     now = now_utc()
     if at_period_end:

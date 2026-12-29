@@ -205,6 +205,7 @@ def request_plan(body: RequestIn, user: User = Depends(current_user), db: Sessio
 
 @router.delete("/account/requests/{request_id}")
 def withdraw_request(request_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    services.write_lock(db)
     req = db.scalars(select(PlanRequest).where(PlanRequest.id == request_id, PlanRequest.user_id == user.id,
                                                PlanRequest.status == "pending")).first()
     if req is not None:

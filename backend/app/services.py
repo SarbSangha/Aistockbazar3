@@ -118,14 +118,20 @@ def remove_files(image: Image, versions: list[int] | None = None, original: bool
         log.exception("Could not delete files for %s", image.code)
 
 
-def write_lock(db: Session) -> None:
-    """SQLite only: take the database's write lock now, waiting for it if another request has it.
+_PG_LOCKS = {"accounts": 7_203_001, "catalogue": 7_203_002}  # arbitrary, but fixed: every server must agree
 
-    Without this, two uploads saving at once can fail with "database is locked": a transaction
-    that has read and then tries to write is refused at once instead of waiting its turn.
-    Call it just before a read-then-write, never around slow work like resizing.
+
+def write_lock(db: Session, scope: str = "accounts") -> None:
+    """Make read-then-write steps take turns, until this transaction ends.
+
+    Without it, two requests can read the same state and both act on it: credits issued twice,
+    two subscriptions, two first owners. Call it before reading what you are about to change, and
+    db.refresh() anything read earlier; never hold it around slow work like resizing.
+    SQLite has one lock for the whole database. Postgres has one per scope (an advisory lock), so
+    uploads don't hold up sign-ups and payments; never take both in one transaction.
     """
     if not IS_SQLITE:
+        db.execute(select(func.pg_advisory_xact_lock(_PG_LOCKS[scope])))
         return
     raw = db.connection().connection.driver_connection
     if not raw.in_transaction:
@@ -157,7 +163,7 @@ def create_image(db: Session, data: bytes, meta: ImageMeta, processed: imaging.P
     asset_key = secrets.token_hex(16)
     store_files(asset_key, 1, processed, data)
 
-    write_lock(db)
+    write_lock(db, "catalogue")
     image = Image(
         code=meta.code or f"tmp-{asset_key[:16]}",
         title=meta.title.strip(),
@@ -208,7 +214,7 @@ def validate_meta(meta: ImageMeta) -> None:
 
 
 def update_image(db: Session, image: Image, changes: dict) -> Image:
-    write_lock(db)
+    write_lock(db, "catalogue")
     if "category" in changes:
         cat = db.scalars(select(Category).where(Category.slug == changes.pop("category"))).first()
         if cat is None:
@@ -228,7 +234,7 @@ def update_image(db: Session, image: Image, changes: dict) -> Image:
 
 
 def delete_image(db: Session, image: Image) -> None:
-    write_lock(db)
+    write_lock(db, "catalogue")
     db.execute(update(Category).where(Category.cover_image_id == image.id).values(cover_image_id=None))
     db.execute(update(Collection).where(Collection.cover_image_id == image.id).values(cover_image_id=None))
     db.delete(image)
