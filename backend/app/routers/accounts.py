@@ -186,6 +186,8 @@ class RequestIn(BaseModel):
 
 @router.post("/account/requests", status_code=201)
 def request_plan(body: RequestIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.role in STAFF_ROLES:
+        raise HTTPException(status_code=403, detail="Team accounts can't take a plan. Use a customer account.")
     plan = db.scalars(select(Plan).where(Plan.slug == body.plan, Plan.active.is_(True))).first()
     if plan is None:
         raise HTTPException(status_code=404, detail="That plan is not available")

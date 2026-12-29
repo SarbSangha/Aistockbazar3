@@ -215,3 +215,13 @@ def test_login_throttle(client):
     assert codes[:8] == [401] * 8 and codes[8] == 429  # 8 wrong passwords per email
     # Once blocked, even the right password waits.
     assert b.post("/api/auth/login", json={"email": "slow@example.com", "password": "correct horse 1"}).status_code == 429
+
+
+def test_team_accounts_cannot_request_plans(client):
+    b = signup("joined-team@example.com")
+    uid = b.get("/api/auth/me").json()["user"]["id"]
+    for role in ("contributor", "owner"):
+        with session_scope() as db:
+            db.get(User, uid).role = role
+        assert b.post("/api/account/requests", json={"plan": "monthly"}).status_code == 403
+    assert b.get("/api/account").json()["requests"] == []

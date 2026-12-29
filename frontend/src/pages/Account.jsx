@@ -80,6 +80,14 @@ export default function Account() {
         </div>
       </div>
 
+      {user.staff ? (
+        <div className="admin-card col g12" style={{ alignItems: 'flex-start' }}>
+          <p className="medium">You’re signed in as {user.role === 'owner' ? 'the owner' : 'a contributor'}</p>
+          <p className="t-sm muted">Plans, credits and licences are for customer accounts. {user.role === 'owner'
+            ? 'Manage customers, plans and the catalogue in admin.' : 'Upload and manage images in admin.'}</p>
+          <Link className="btn btn-sm btn-primary" to="/admin">Open admin</Link>
+        </div>
+      ) : (<>
       <div className="acct-grid">
         <div className="admin-card col g8">
           <p className="t-label">Plan</p>
@@ -140,8 +148,10 @@ export default function Account() {
           </div>
         </section>
       )}
+      </>)}
 
-      <Licences />
+      {/* Someone who was a customer before joining the team keeps what they licensed. */}
+      {(!user.staff || account?.licences > 0) && <Licences />}
       <PasswordForm hasPassword={user.has_password} />
     </section>
   );

@@ -237,6 +237,8 @@ function LicenceBox({ item }) {
   } else if (account.credits > 0) {
     text = `Standard licence, full resolution, no watermark. Uses 1 of your ${plural(account.credits, 'credit')}.`;
     action = <button type="button" className="pill outline" disabled={busy} onClick={license}><Icon name="lock" />{busy ? 'Licensing…' : 'License and download'}</button>;
+  } else if (user.staff) {
+    text = 'You’re signed in with a team account. Licensing is for customer accounts.';
   } else {
     text = 'You have no download credits. Choose a plan or image pack to license originals.';
     action = <Link className="pill outline" to="/account#plans" onClick={h.closeBox}>See plans</Link>;
