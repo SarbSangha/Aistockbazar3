@@ -14,10 +14,25 @@ export function useDialog(open, onClosed) {
   useEffect(() => {
     const d = ref.current;
     const onClose = () => closed.current();
-    const onClick = (e) => { if (e.target === d) d.close(); }; // a click on the backdrop
+    // Close on a click outside the box. The backdrop and the box's own padding are both the <dialog>
+    // to the browser, so compare positions; the press must start outside too, or selecting text in
+    // a field and letting go outside would close it.
+    const outside = (e) => {
+      if (e.target !== d) return false;
+      const b = d.getBoundingClientRect();
+      return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom;
+    };
+    let pressedOutside = false;
+    const onDown = (e) => { pressedOutside = outside(e); };
+    const onClick = (e) => { if (pressedOutside && outside(e)) d.close(); };
     d.addEventListener('close', onClose);
+    d.addEventListener('pointerdown', onDown);
     d.addEventListener('click', onClick);
-    return () => { d.removeEventListener('close', onClose); d.removeEventListener('click', onClick); };
+    return () => {
+      d.removeEventListener('close', onClose);
+      d.removeEventListener('pointerdown', onDown);
+      d.removeEventListener('click', onClick);
+    };
   }, []);
   return ref;
 }
