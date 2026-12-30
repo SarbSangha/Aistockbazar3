@@ -181,6 +181,25 @@ def customer_summary(db: Session, user_id: int) -> dict:
     }
 
 
+OPENED = ("image_view", "similar", "save", "preview_download", "cart_add", "studio", "licence", "download")
+
+
+def _unopened(db: Session, recent, limit: int = 10) -> list[dict]:
+    """Searches that showed images but after which the visitor opened none, before searching again."""
+    rows = db.execute(select(ActivityEvent.visit_id, ActivityEvent.kind, func.lower(ActivityEvent.subject), ActivityEvent.value)
+                      .where(recent, ActivityEvent.visit_id != "", ActivityEvent.kind.in_(("search", *OPENED)))
+                      .order_by(ActivityEvent.id.desc()).limit(50_000)).all()
+    opened, tally = set(), {}
+    for visit, kind, q, found in rows:  # newest first: what was opened is seen before the search that led to it
+        if kind != "search":
+            opened.add(visit)
+            continue
+        if found and visit not in opened:
+            tally[q] = tally.get(q, 0) + 1
+        opened.discard(visit)
+    return [{"q": q, "count": n} for q, n in sorted(tally.items(), key=lambda x: (-x[1], x[0]))[:limit]]
+
+
 def insights(db: Session, days: int) -> dict:
     recent = ActivityEvent.created_at >= _now() - timedelta(days=days)
     visits, customers = db.execute(select(
@@ -197,6 +216,7 @@ def insights(db: Session, days: int) -> dict:
         "top_searches": [{"q": s, "count": n} for s, n in _top(db, "search", recent, by_words=True)],
         "empty_searches": [{"q": s, "count": n}
                            for s, n in _top(db, "search", recent, ActivityEvent.value == 0, by_words=True)],
+        "unopened_searches": _unopened(db, recent),
         "top_images": _top_images(db, recent),
         "plans": sorted(({**p, "name": names.get(p["slug"], p["slug"])} for p in chosen.values()),
                         key=lambda p: (-p["requested"], -p["chosen"], p["name"])),

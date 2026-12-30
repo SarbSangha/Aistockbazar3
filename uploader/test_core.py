@@ -63,6 +63,14 @@ def make(site, tmp_path, ask, **opts):
     return core.Runner(site, CATS, core.Memory(tmp_path / "m.db"), core.Options(**opts), lambda i: None, lambda t: None, stop, ask)
 
 
+def clock(monkeypatch, r):
+    """Time that only moves when the run waits, so no test really waits."""
+    now = [time.time()]
+    monkeypatch.setattr(core.time, "time", lambda: now[0])
+    monkeypatch.setattr(r.stop, "wait", lambda s: now.__setitem__(0, now[0] + s))
+    return now
+
+
 def answers(images, change=lambda n: {}):
     return core.read_answer(output([raw(n, **change(n)) for n in range(1, len(images) + 1)]), "", len(images), ["festivals", "travel"])
 
@@ -93,7 +101,7 @@ def test_skips_what_the_site_has_and_copies(folder, tmp_path):
     site = FakeSite({core.push.sha256_file(folder / "IMG_0.jpg"): "AB-9"})
     items = {i.path.name: i for i in make(site, tmp_path, None).scan(folder, lambda i: None)}
     assert items["IMG_0.jpg"].state == core.THERE and items["IMG_0.jpg"].code == "AB-9"
-    assert sum(i.note.startswith("Same picture") for i in items.values()) == 1
+    assert [i.state for i in items.values()].count(core.COPY) == 1
 
 
 def test_check_first_then_upload(folder, tmp_path):
@@ -135,7 +143,7 @@ def test_limit_waits_and_carries_on(folder, tmp_path, monkeypatch):
         return answers(pics)
     r = make(FakeSite(), tmp_path, ask)
     r.say = said.append
-    monkeypatch.setattr(r.stop, "wait", lambda s: False)
+    clock(monkeypatch, r)
     items = r.scan(folder, lambda i: None)
     r.run(items)
     assert all(i.state == core.SENT for i in items) and any("limit" in s for s in said)
@@ -146,7 +154,7 @@ def test_signed_out_of_the_site_stops_the_run(folder, tmp_path):
     site.fail = core.ApiError(401, "Sign in")
     r = make(site, tmp_path, lambda p, *_: answers(p))
     items = r.scan(folder, lambda i: None)
-    with pytest.raises((core.ApiError, core.Stopped)):
+    with pytest.raises(core.ApiError):  # not Stopped: the window must ask for a new sign-in
         r.run(items)
     assert core.TAGGING not in [i.state for i in items]
 
@@ -185,3 +193,132 @@ def test_sign_in_is_stored_encrypted():
     assert core.saved_sign_in() == {"site": "https://x.example", "session": "very-secret-session"}
     core.forget_sign_in()
     assert core.saved_sign_in() is None
+
+
+def test_offline_waits_and_carries_on(folder, tmp_path, monkeypatch):
+    tries, said = [], []
+
+    def ask(pics, *_):
+        tries.append(1)
+        if len(tries) < 4:
+            raise core.Unreachable("check the internet connection")
+        return answers(pics)
+    r = make(FakeSite(), tmp_path, ask)
+    r.say = said.append
+    clock(monkeypatch, r)
+    items = r.scan(folder, lambda i: None)
+    r.run(items)
+    assert all(i.state == core.SENT for i in items) and any("internet" in s for s in said)
+
+
+def test_extra_usage_is_not_spent(folder, tmp_path, monkeypatch):
+    asked = []
+
+    def ask(pics, *_):
+        asked.append(core.time.time())
+        out = answers(pics)
+        if len(asked) == 1:
+            out.paid_until = asked[0] + 3600
+        return out
+    r = make(FakeSite(), tmp_path, ask)
+    clock(monkeypatch, r)
+    r.run(r.scan(folder, lambda i: None))
+    assert len(asked) == 2 and asked[1] - asked[0] >= 3600
+    event = json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": True, "resetsAt": 77}})
+    assert core.read_answer(event + "\n" + output([raw(1)]), "", 1, []).paid_until == 77
+
+
+def test_gives_up_when_every_image_fails(tmp_path):
+    d, calls = tmp_path / "many", []
+    d.mkdir()
+    for n in range(30):
+        Image.new("RGB", (60, 40), (n * 8, 9, 9)).save(d / f"{n}.png")
+
+    def ask(pics, *_):
+        calls.append(1)
+        raise core.BadAnswer("odd")
+    r = make(FakeSite(), tmp_path, ask)
+    items = r.scan(d, lambda i: None)
+    with pytest.raises(core.ClaudeProblem, match="10 images in a row"):
+        r.run(items)
+    assert len(calls) == 12 and [i.state for i in items].count(core.WAITING) == 20
+
+
+def test_answers_are_kept_when_stopped_during_a_second_try(folder, tmp_path):
+    def ask(pics, *_):
+        if len(pics) == 1:
+            raise core.Stopped
+        out = answers(pics)
+        del out[1]
+        return out
+    r = make(FakeSite(), tmp_path, ask, upload=False)
+    items = r.scan(folder, lambda i: None)
+    with pytest.raises(core.Stopped):
+        r.run(items)
+    assert [i.state for i in items].count(core.READY) == 4 and all(r.memory.details(i.sha) for i in items if i.state == core.READY)
+
+
+def test_file_types(tmp_path):
+    d = tmp_path / "types"
+    d.mkdir()
+    red, blue = Image.new("RGB", (90, 60), "red"), Image.new("RGB", (90, 60), "blue")
+    red.save(d / "phone.jpg", "MPO", save_all=True, append_images=[blue])
+    blue.save(d / "really-a-gif.jpg", "GIF")
+    (d / "iphone.HEIC").write_bytes(b"x")
+    (d / "._phone.jpg").write_bytes(b"x")
+    asked = []
+    r = make(FakeSite(), tmp_path, lambda pics, *_: asked.append(len(pics)) or answers(pics))
+    items = {i.path.name: i for i in r.scan(d, lambda i: None)}
+    r.run(list(items.values()))
+    assert set(items) == {"phone.jpg", "really-a-gif.jpg"} and r.skipped == 1 and asked == [1]
+    assert items["phone.jpg"].state == core.SENT and "GIF" in items["really-a-gif.jpg"].note
+
+
+def test_claude_code_errors():
+    def says(status, text="x"):
+        return core.read_answer(output(is_error=True, result=text, api_error_status=status), "", 1, [])
+    for status, kind in ((429, core.LimitReached), (529, core.Unreachable), (404, core.ClaudeProblem), (401, core.ClaudeProblem),
+                         (400, core.BadAnswer)):
+        with pytest.raises(kind):
+            says(status)
+    with pytest.raises(core.ClaudeProblem, match="claude update"):
+        core.read_answer("", "error: unknown option '--safe-mode'", 1, [])
+
+
+def talk(script, stop=None, seconds=20):
+    pipe = core.subprocess.PIPE
+    proc = core.subprocess.Popen([sys.executable, "-c", script], stdin=pipe, stdout=pipe, stderr=pipe)
+    return core._talk(proc, b"x" * 3_000_000, stop or threading.Event(), seconds)
+
+
+def test_talking_to_the_program():
+    out, err = talk("import sys; n=len(sys.stdin.buffer.read()); print(n); print('e', file=sys.stderr)")
+    assert out.strip() == "3000000" and err.strip() == "e"
+    assert "no" in talk("import sys; sys.exit('no')")[1]  # it ends without reading
+    retry = 'import time; print(\'{"type":"system","subtype":"api_retry","attempt":4,"error_status":null}\', flush=True); time.sleep(60)'
+    with pytest.raises(core.Unreachable, match="internet"):
+        talk(retry)
+    with pytest.raises(core.BadAnswer, match="too long"):
+        talk("import time; time.sleep(60)", seconds=0.5)
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(core.Stopped):
+        talk("import time; time.sleep(60)", stop)
+
+
+def test_claude_account(monkeypatch):
+    def status(text):
+        monkeypatch.setattr(core.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": text})())
+        return core.claude_account()
+    monkeypatch.setattr(core, "find_claude", lambda: "claude")
+    good = status(b'{"loggedIn": true, "authMethod": "claude.ai", "email": "a@b.example", "subscriptionType": "pro"}')
+    assert good.ok and "Pro plan" in good.text
+    assert not status(b'{"loggedIn": false}').ok
+    assert "pay per use" in status(b'{"loggedIn": true, "authMethod": "console"}').text
+    assert "claude update" in status(b"error: unknown command").text
+    monkeypatch.undo()
+
+    def missing():
+        raise core.ClaudeProblem("no")
+    monkeypatch.setattr(core, "find_claude", missing)
+    assert not core.claude_account().installed

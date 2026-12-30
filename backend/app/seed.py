@@ -9,9 +9,11 @@ AB-rajasthan, AB-alleppey and AB-holi, and Style Match starts from a few of the 
 so keep those in the catalogue. "More to explore" uses more of them (frontend/src/lib.js).
 """
 import hashlib
+import json
 import logging
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy import delete, func, select
 
@@ -137,6 +139,19 @@ def add_kites() -> None:
 def seed(reset: bool = False) -> None:
     _seed_design(reset)
     add_kites()
+    describe_samples()
+
+
+def describe_samples() -> None:
+    """Give the sample images fuller details (written by Claude), unless someone has changed them already."""
+    details = json.loads(Path(__file__).with_name("sample_details.json").read_text(encoding="utf-8"))
+    old = {code_for(stem): (title, stem) for stem, title, *_ in IMAGES + KITES}
+    with session_scope() as db:
+        todo = db.scalars(select(Image).where(Image.code.in_(old), Image.description == "")).unique().all()
+        for image in todo:
+            title, stem = old[image.code]
+            if image.title == title and stem in details:
+                services.update_image(db, image, {**details[stem], "publish_anyway": True})
 
 
 def _seed_design(reset: bool) -> None:

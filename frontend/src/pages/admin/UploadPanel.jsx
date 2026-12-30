@@ -4,7 +4,7 @@ import { adminApi } from '../../api';
 import Icon from './AdminIcon';
 import { limiter, readImage, withSuggestion } from './aiDetails';
 import TagInput from './TagInput';
-import ImageFields, { CategorySelect, EMPTY_FIELDS, KIND_OPTIONS, MoodPicker, titleFromFilename, validate } from './ImageFields';
+import ImageFields, { askAnyway, CategorySelect, EMPTY_FIELDS, KIND_OPTIONS, MoodPicker, needsRelease, titleFromFilename, validate } from './ImageFields';
 
 const PARALLEL = 2;
 // Images the AI reads at once. Each takes several seconds, mostly waiting.
@@ -161,13 +161,14 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
   const toRead = bulk || !useAi || aiStopped ? 0 : pending.filter((it) => it.ai?.state === 'reading' || canRead(it)).length;
   const done = items.filter((it) => it.state === 'done' || it.state === 'exists');
 
-  const uploadOne = async (it, suggestion) => {
+  const uploadOne = async (it, suggestion, anyway = false) => {
     patch(it.id, { state: 'uploading', progress: 0, error: null });
     const f = fieldsFor(it, suggestion);
     try {
       const result = await adminApi.upload(it.file, {
         title: f.title.trim(), category: f.category, description: f.description.trim(), tags: f.tags,
         kind: f.kind, price_inr: Number(f.price_inr), model_released: f.model_released, status: f.status, moods: f.moods,
+        people: f.people, to_check: f.to_check.join('|'), location: f.location.trim(), event: f.event.trim(), publish_anyway: anyway,
       }, bulk ? undefined : (p) => patch(it.id, { progress: p }));
       patch(it.id, { state: 'done', progress: 1, result });
       return true;
@@ -189,6 +190,9 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
       document.getElementById(`up-${invalid[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
+    // In bulk, or when declined here, the site keeps these as drafts.
+    const faces = bulk ? [] : pending.filter((it) => it.fields.status === 'published' && needsRelease(it.fields));
+    const anyway = faces.length > 0 && askAnyway(faces.length);
     setRunning(true);
     const queue = [...pending];
     let ok = 0;
@@ -211,7 +215,7 @@ export default function UploadPanel({ session, categories, reloadCategories, onU
             : !defaults.category && !suggestion.category ? 'No category fits. Choose one for this batch, then upload again' : '';
           if (missing) { patch(it.id, { state: 'error', error: missing }); continue; }
         }
-        if (await send(() => uploadOne(current, suggestion))) ok += 1;
+        if (await send(() => uploadOne(current, suggestion, anyway))) ok += 1;
       }
     };
     await Promise.all(Array.from({ length: readFirst ? READING : PARALLEL }, worker));
@@ -387,7 +391,7 @@ function AiStatus({ it, onReadAgain }) {
   const s = ai.suggestion;
   const look = [...s.issues];
   if (!it.fields.category) look.push('No category fits: choose one');
-  if (s.people && !it.fields.model_released) look.push('Shows a recognisable person: tick Model released only with a signed release');
+  if (s.people && !it.fields.model_released) look.push('Shows a recognisable person: saved as a draft unless you have a signed release');
   return look.length ? (
     <div className="alert warn"><Icon name="alert" /><span className="grow">{look.join('. ')}.</span>{again}</div>
   ) : (
@@ -404,7 +408,7 @@ function BulkList({ items, running, useAi, onRemove }) {
   const sending = by('uploading');
   const reading = by('ready').filter((it) => it.ai?.state === 'reading');
   const waiting = by('ready').filter((it) => it.ai?.state !== 'reading');
-  const drafts = done.filter((it) => it.ai?.suggestion?.issues.length);
+  const drafts = done.filter((it) => it.result?.status === 'draft');
   const finished = done.length + exists.length + failed.length;
   const total = items.length;
   return (
@@ -418,7 +422,7 @@ function BulkList({ items, running, useAi, onRemove }) {
           <strong>{done.length}</strong> uploaded · {exists.length} already on the site · {failed.length} failed
           {useAi && <> · {reading.length} being read</>} · {sending.length} sending · {waiting.length} waiting
         </p>
-        {useAi && <p className="t-meta">Images the AI has doubts about are saved as drafts. Check and publish them in the Library.</p>}
+        {useAi && <p className="t-meta">Images the AI has doubts about, and recognisable people without a release, are saved as drafts. Check them in the Library under “Needs a look”.</p>}
         {drafts.length > 0 && <p className="t-sm"><strong>{drafts.length}</strong> saved as draft{drafts.length === 1 ? '' : 's'} to check</p>}
         {running && <p className="t-meta">Keep this tab open until the batch finishes. Leaving it stops the uploads.</p>}
       </div>

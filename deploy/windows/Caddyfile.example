@@ -1,0 +1,27 @@
+{
+	storage file_system "__BASE__/caddy/data"
+	log {
+		output file "__BASE__/logs/caddy.log"
+	}
+}
+
+www.__DOMAIN__ {
+	redir https://__DOMAIN__{uri} permanent
+}
+
+__DOMAIN__ {
+	encode zstd gzip
+	request_body {
+		max_size 70MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	@developer path /docs /docs/* /redoc /openapi.json
+	respond @developer 404
+	reverse_proxy 127.0.0.1:__PORT__
+}

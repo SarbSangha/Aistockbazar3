@@ -4,11 +4,12 @@ Start it with StartUploader.bat. See README.md in this folder.
 """
 from __future__ import annotations
 
+import logging
 import os
 import queue
 import threading
 import tkinter as tk
-import traceback
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -16,10 +17,11 @@ from PIL import Image, ImageOps, ImageTk
 
 import core
 
-LIVE = "https://aistockbazar3.onrender.com"
+LIVE = os.getenv("AISTOCK_SITE") or "https://aistockbazar3.onrender.com"  # the website filled in on the sign-in page
 INK, MUTED, LINE, ACCENT, BG = "#171818", "#656766", "#dfdfde", "#ee422f", "#fafaf9"
 MODELS = {"Opus (best)": "opus", "Sonnet (lighter on your plan)": "sonnet", "Haiku (lightest)": "haiku"}
-COLOURS = {core.SENT: "#1d7a3e", core.DRAFT: "#7a4b00", core.NEEDS: "#7a4b00", core.FAILED: "#b42318", core.THERE: MUTED}
+COLOURS = {core.SENT: "#1d7a3e", core.DRAFT: "#7a4b00", core.NEEDS: "#7a4b00", core.FAILED: "#b42318", core.THERE: MUTED, core.COPY: MUTED}
+SETUP_PAGE = "https://code.claude.com/docs/en/setup"
 CHOOSE = "Let Claude choose"
 
 
@@ -61,6 +63,8 @@ class App:
         self.items: dict[str, core.Item] = {}
         self.rows: dict[int, str] = {}
         self.folder: Path | None = None
+        self.claude_ok = False
+        self.claude_login: threading.Event | None = None  # set while Claude Code's sign-in window is open
         self.memory = core.Memory()
         root.title("AIStockBazar Uploader")
         root.geometry("1180x760")
@@ -82,7 +86,7 @@ class App:
                 result = job()
             except Exception as e:  # noqa: BLE001 - every problem is shown in the window
                 if not isinstance(e, (core.ApiError, core.ClaudeProblem, core.Stopped)):
-                    traceback.print_exc()
+                    logging.exception("Unexpected problem")
                 self.events.put(lambda e=e: (failed or self.show_error)(e))
             else:
                 self.events.put(lambda: done(result))
@@ -104,6 +108,8 @@ class App:
                                                  "Next time, choose the same folder and it carries on."):
             return
         self.stop.set()
+        if self.claude_login:
+            self.claude_login.set()
         self.root.after(600 if self.busy else 0, self.root.destroy)
 
     def clear(self):
@@ -154,7 +160,7 @@ class App:
         api = core.push.Site(site, session=session)
 
         def job():
-            who = api.call("GET", "/api/admin/session")
+            who = api.call("GET", "/api/admin/session", tries=3)
             if not who.get("ok"):
                 core.forget_sign_in()
                 raise core.ApiError(401, "Your sign-in has ended. Sign in again")
@@ -164,6 +170,8 @@ class App:
             who, self.categories = result
             self.site = api
             self.main_page((who.get("user") or {}).get("name") or who["role"])
+            if self.folder and self.folder.is_dir():  # signed in again after the 7 days ran out
+                self.open_folder(self.folder)
 
         self.work(job, done, self.sign_in_failed)
 
@@ -171,6 +179,7 @@ class App:
         if self.busy:
             return
         core.forget_sign_in()
+        self.folder = None
         site, api = self.site.base, self.site
         self.sign_in_page(site)
         self.work(lambda: api.call("POST", "/api/auth/logout", tries=1), lambda _: None, lambda _: None)
@@ -190,7 +199,13 @@ class App:
         ttk.Label(top, text=f"{who} · {self.site.base.split('://')[1]}", style="Muted.TLabel").pack(side="right", padx=12)
 
         row = ttk.Frame(pad)
-        row.pack(fill="x", pady=(14, 8))
+        row.pack(fill="x", pady=(12, 0))
+        self.l_claude = ttk.Label(row, style="Muted.TLabel")
+        self.l_claude.pack(side="left")
+        self.b_claude = ttk.Button(row, command=self.claude_button)
+
+        row = ttk.Frame(pad)
+        row.pack(fill="x", pady=(12, 8))
         self.b_folder = ttk.Button(row, text="Choose folder", command=self.choose)
         self.b_folder.pack(side="left")
         self.l_folder = ttk.Label(row, text="A folder on this PC, or in Google Drive for desktop. Sub-folders are included.", style="Muted.TLabel")
@@ -198,9 +213,16 @@ class App:
 
         form = ttk.Frame(pad)
         form.pack(fill="x")
-        self.v_note, self.v_cat, self.v_price = tk.StringVar(), tk.StringVar(value=CHOOSE), tk.StringVar(value="999")
+
+        def kept(name, default):  # what was filled in before signing in again
+            old = getattr(self, name, None)
+            return default if old is None else old.get()
+
+        self.v_note, self.v_price = tk.StringVar(value=kept("v_note", "")), tk.StringVar(value=kept("v_price", "999"))
+        self.v_cat = tk.StringVar(value=kept("v_cat", CHOOSE))
         self.v_cat.trace_add("write", lambda *_: self.buttons())
-        self.v_model, self.v_auto, self.v_publish = tk.StringVar(value=next(iter(MODELS))), tk.BooleanVar(value=True), tk.BooleanVar(value=True)
+        self.v_model = tk.StringVar(value=kept("v_model", next(iter(MODELS))))
+        self.v_auto, self.v_publish = tk.BooleanVar(value=kept("v_auto", True)), tk.BooleanVar(value=kept("v_publish", True))
         names = [CHOOSE] + [c["name"] for c in self.categories]
         fields = (("What do you know about these images? Claude does not guess places or events", ttk.Entry(form, textvariable=self.v_note)),
                   ("Category", ttk.Combobox(form, textvariable=self.v_cat, values=names, state="readonly", width=18)),
@@ -214,7 +236,7 @@ class App:
         row = ttk.Frame(pad)
         row.pack(fill="x", pady=12)
         tick(row, text="Upload each image as soon as it is described", variable=self.v_auto).pack(side="left")
-        tick(row, text="Publish (images Claude has doubts about stay drafts)", variable=self.v_publish).pack(side="left", padx=16)
+        tick(row, text="Publish (doubtful images and recognisable people stay drafts)", variable=self.v_publish).pack(side="left", padx=16)
         self.b_stop = ttk.Button(row, text="Stop", command=self.halt)
         self.b_stop.pack(side="right")
         self.b_start = ttk.Button(row, text="Start", style="Main.TButton", command=self.start)
@@ -235,6 +257,7 @@ class App:
         self.l_side = ttk.Label(side, wraplength=245, justify="left", style="Muted.TLabel")
         self.l_side.pack(anchor="w", pady=8)
         self.b_edit = ttk.Button(side, text="Edit details", command=self.edit)
+        self.b_again = ttk.Button(side, text="Let Claude read it again", command=self.read_again)
 
         cols = (("file", "File", 170), ("state", "Status", 140), ("title", "Title", 260), ("cat", "Category", 90), ("note", "To check", 200))
         self.tree = ttk.Treeview(split, columns=[c[0] for c in cols], show="headings", selectmode="browse")
@@ -250,11 +273,55 @@ class App:
         self.tree.bind("<<TreeviewSelect>>", lambda _: self.show_selected())
         self.tree.bind("<Double-1>", lambda _: self.edit())
         self.buttons()
+        self.check_claude()
+
+    # --- Claude Code's own sign-in ---
+
+    def check_claude(self):
+        if not self.l_claude.winfo_exists():
+            return
+        self.l_claude.config(text="Checking Claude Code", style="Muted.TLabel")
+        self.b_claude.pack_forget()
+        self.work(core.claude_account, self.show_claude, lambda e: self.show_claude(core.Account(False, str(e))))
+
+    def show_claude(self, account):
+        if not self.l_claude.winfo_exists():
+            return
+        self.claude_ok, self.claude_installed = account.ok, account.installed
+        self.l_claude.config(text=account.text, style="Muted.TLabel" if account.ok else "Error.TLabel")
+        self.b_claude.config(text="Change account" if account.ok else "Sign in to Claude" if account.installed else "How to install")
+        self.b_claude.pack(side="left", padx=12)
+        self.buttons()
+
+    def claude_button(self):
+        if self.claude_login:
+            return self.claude_login.set()
+        if not self.claude_installed:
+            webbrowser.open(SETUP_PAGE)
+            self.l_claude.config(text="After installing Claude Code, close this app and open it again", style="Muted.TLabel")
+            return
+        if self.claude_ok and not messagebox.askyesno("Change account?", "This changes the account Claude Code uses everywhere on "
+                                                      "this PC, not only in this app. Continue?"):
+            return
+        self.claude_login = threading.Event()
+        self.l_claude.config(text="Finish signing in to Claude in the browser and the black window that opened", style="Muted.TLabel")
+        self.b_claude.config(text="Cancel")
+        self.buttons()
+        login = self.claude_login
+
+        def over(account=None):
+            self.claude_login = None
+            if account:
+                self.show_claude(account)
+            else:
+                self.check_claude()
+
+        self.work(lambda: core.sign_in_claude(login), over, lambda _: over())
 
     def options(self) -> core.Options:
         price = self.v_price.get().strip()
-        if not price.isdigit():
-            raise ValueError("The price must be a whole number of rupees")
+        if not (price.isascii() and price.isdigit() and int(price) <= core.MAX_PRICE):
+            raise ValueError("The price must be a whole number of rupees, up to 1 crore")
         slug = next((c["slug"] for c in self.categories if c["name"] == self.v_cat.get()), "")
         return core.Options(note=self.v_note.get(), category=slug, price=int(price), publish=self.v_publish.get(),
                             model=MODELS[self.v_model.get()], upload=self.v_auto.get())
@@ -265,16 +332,18 @@ class App:
                            say=lambda text: self.events.put(lambda: self.say(text)), stop=self.stop)
 
     def left(self) -> list[core.Item]:
-        done = (core.SENT, core.DRAFT, core.THERE)
-        return [i for i in self.items.values() if i.sha and i.state not in done and not i.note.startswith("Same picture")]
+        done = (core.SENT, core.DRAFT, core.THERE, core.COPY)
+        return [i for i in self.items.values() if i.sha and i.state not in done]
 
     def buttons(self):
         # Images still waiting for a category are not counted, unless one is now chosen for the batch.
         left = [i for i in self.left() if i.state != core.NEEDS or self.v_cat.get() != CHOOSE]
         self.b_folder.config(state="disabled" if self.busy else "normal")
         self.b_stop.config(state="normal" if self.busy else "disabled")
-        self.b_start.config(state="disabled" if self.busy or not left else "normal")
         described = left and all(i.details for i in left)
+        ready = left and not self.busy and not self.claude_login and (described or self.claude_ok)
+        self.b_start.config(state="normal" if ready else "disabled")
+        self.b_claude.config(state="disabled" if self.busy else "normal")
         self.b_start.config(text=f"Upload {len(left)}" if described else f"Start {len(left)}" if left else "Start")
 
     def say(self, text: str):
@@ -287,7 +356,7 @@ class App:
             tally[i.state] = tally.get(i.state, 0) + 1
         parts = [f"{n} {state.lower()}" for state, n in tally.items()]
         self.l_status.config(text=" · ".join(([self.status] if self.status else []) + parts))
-        over = sum(n for s, n in tally.items() if s in (core.SENT, core.DRAFT, core.THERE, core.FAILED))
+        over = sum(n for s, n in tally.items() if s in (core.SENT, core.DRAFT, core.THERE, core.COPY, core.FAILED))
         self.bar.config(maximum=max(1, len(self.items)), value=over)
 
     status = ""
@@ -307,9 +376,9 @@ class App:
         except ValueError as e:
             return self.show_error(e)
         self.begin("Looking through the folder")
-        self.work(lambda: runner.scan(folder, lambda _: None), self.scanned, self.ended)
+        self.work(lambda: (runner.scan(folder, lambda _: None), runner.skipped), lambda r: self.scanned(*r), self.ended)
 
-    def scanned(self, items):
+    def scanned(self, items, skipped=0):
         for n, item in enumerate(items):
             self.items[str(n)] = item
             self.rows[id(item)] = str(n)
@@ -318,6 +387,9 @@ class App:
         self.ended(None)
         if not items:
             self.say("No JPEG, PNG or WebP images in this folder")
+        if skipped:
+            messagebox.showinfo("Some files were left out", f"Left out: {skipped}. The site does not take their type, such as "
+                                "HEIC (iPhone), TIFF, GIF or camera raw.\n\nSave them as JPEG and choose the folder again.")
 
     def start(self):
         try:
@@ -333,6 +405,10 @@ class App:
                 i.state = core.READY if runner.category(i) else core.NEEDS
 
         def job():
+            if any(not i.details for i in left):  # the sign-in may have ended since the app was opened
+                account = core.claude_account()
+                if not account.ok:
+                    raise core.ClaudeProblem(account.text)
             core.keep_awake(True)
             try:
                 runner.run(items)
@@ -355,6 +431,8 @@ class App:
 
     def ended(self, e):
         self.busy = False
+        if isinstance(e, core.ApiError) and e.status == 401:
+            e = core.ApiError(401, "Your sign-in to the site has ended. Sign in again and press Start: it carries on where it stopped")
         self.status = "Stopped. Press Start to carry on" if isinstance(e, core.Stopped) else str(e) if e else ""
         for item in self.items.values():
             self.draw(item, quiet=True)
@@ -365,6 +443,8 @@ class App:
             if isinstance(e, core.ApiError) and e.status == 401:
                 core.forget_sign_in()
                 self.sign_in_page(self.site.base)
+            elif isinstance(e, core.ClaudeProblem):
+                self.check_claude()
 
     def draw(self, item, quiet=False):
         iid = self.rows.get(id(item))
@@ -384,8 +464,7 @@ class App:
         return self.items.get(chosen[0]) if chosen else None
 
     def can_edit(self, item) -> bool:
-        return bool(item and item.sha and item.state in (core.READY, core.NEEDS, core.FAILED, core.WAITING)
-                    and not item.note.startswith("Same picture"))
+        return bool(item and item.sha and item.state in (core.READY, core.NEEDS, core.FAILED, core.WAITING))
 
     def show_selected(self):
         item = self.selected()
@@ -405,12 +484,24 @@ class App:
         d = item.details
         lines = [item.path.name, item.code] if not d else [
             d["title"], d["description"], "Tags: " + ", ".join(d["tags"]), item.code,
-            "Shows a recognisable person: mark it Model released on the site only with a signed release." if d["people"] else ""]
+            " · ".join(x for x in (d.get("location"), d.get("event")) if x), core.PERSON + "." if d["people"] else ""]
         self.l_side.config(text="\n\n".join(x for x in lines if x))
+        self.b_edit.pack_forget()
+        self.b_again.pack_forget()
         if self.can_edit(item):
             self.b_edit.pack(anchor="w")
-        else:
-            self.b_edit.pack_forget()
+            if item.details and not self.busy:
+                self.b_again.pack(anchor="w", pady=8)
+
+    def read_again(self):
+        """For a changed note or model: forget the details, so the next Start asks Claude again."""
+        item = self.selected()
+        if self.busy or not self.can_edit(item):
+            return
+        self.memory.forget(item.sha)
+        item.details, item.state, item.note = None, core.WAITING, ""
+        self.draw(item)
+        self.buttons()
 
     def edit(self):
         item = self.selected()
@@ -437,15 +528,19 @@ class App:
             t.insert("1.0", value)
             return t
 
+        place, event, person = tk.StringVar(value=d.get("location", "")), tk.StringVar(value=d.get("event", "")), tk.BooleanVar(value=d["people"])
         about, tags = text(3, d["description"]), text(4, ", ".join(d["tags"]))
         line = ttk.Frame(f)
         for m, var in moods.items():
             tick(line, text=m.title(), variable=var).pack(side="left", padx=(0, 12))
         for label, w in (("Title", ttk.Entry(f, textvariable=title)), ("Description", about), ("Tags, separated by commas", tags),
                          ("Category", ttk.Combobox(f, textvariable=cat, values=list(names), state="readonly")),
-                         ("Type", ttk.Combobox(f, textvariable=kind, values=core.KINDS, state="readonly")), ("Moods", line)):
+                         ("Type", ttk.Combobox(f, textvariable=kind, values=core.KINDS, state="readonly")),
+                         ("Place, if you know it", ttk.Entry(f, textvariable=place)), ("Event, if you know it", ttk.Entry(f, textvariable=event)),
+                         ("Moods", line)):
             ttk.Label(f, text=label).pack(anchor="w")
             w.pack(fill="x", pady=(2, 10))
+        tick(f, text="Shows a recognisable person", variable=person).pack(anchor="w", pady=(0, 8))
         problem = ttk.Label(f, style="Error.TLabel")
         problem.pack(anchor="w")
 
@@ -457,7 +552,8 @@ class App:
                 return problem.config(text="Choose a category")
             item.details = {**d, "title": name, "description": " ".join(about.get("1.0", "end").split()), "category": names[cat.get()],
                             "tags": core.clean_tags([tags.get("1.0", "end")])[:50], "kind": kind.get(),
-                            "moods": [m for m, v in moods.items() if v.get()], "edited": True}
+                            "moods": [m for m, v in moods.items() if v.get()], "people": person.get(),
+                            "location": " ".join(place.get().split())[:120], "event": " ".join(event.get().split())[:120], "edited": True}
             self.memory.keep(item.sha, item.details)
             item.state, item.note = core.READY, ""
             win.destroy()
@@ -474,7 +570,14 @@ def main():
     if os.name == "nt":
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    core.APP_DIR.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=core.APP_DIR / "problems.log", encoding="utf-8", format="%(asctime)s %(message)s")
     root = tk.Tk()
+    root.report_callback_exception = lambda *e: logging.error("Unexpected problem", exc_info=e)
+    if not core.only_one():
+        root.withdraw()
+        messagebox.showinfo("AIStockBazar Uploader", "The uploader is already open.")
+        return
     style(root)
     App(root)
     root.mainloop()

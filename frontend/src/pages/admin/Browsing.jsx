@@ -22,7 +22,7 @@ const LABELS = {
 function EventRow({ e, openCustomer, showWho }) {
   const subject = e.image?.title || e.plan || (e.kind === 'page_view' ? PAGES[e.subject] || e.subject : e.subject);
   const notes = [
-    e.kind === 'search' && e.value != null && (e.value ? `${e.value.toLocaleString('en-IN')} found` : 'nothing found'),
+    e.kind === 'search' && e.value != null && (e.value ? `${e.value.toLocaleString('en-IN')} found` : 'no exact match'),
     e.image && e.subject, e.detail,
   ].filter(Boolean).join(' · ');
   return (
@@ -105,7 +105,8 @@ export default function BrowsingPanel({ plans, openCustomer }) {
           </div>
           <div className="rank-grid">
             <Ranking title="Top searches" rows={searchRows(sum.top_searches)} empty="No searches yet." />
-            <Ranking title="Searches that found nothing" rows={searchRows(sum.empty_searches)} empty="None." />
+            <Ranking title="Searches without an exact match" rows={searchRows(sum.empty_searches)} empty="None." />
+            <Ranking title="Searches where no image was opened" rows={searchRows(sum.unopened_searches)} empty="None." />
             <Ranking title="Most viewed images" rows={imageRows(sum.top_images)} empty="No image views yet." />
             <Ranking title="Plan interest (requests)" empty="No plan requests yet."
               rows={sum.plans.map((p) => [p.slug, p.chosen ? `${p.name} · ${p.chosen} chose it signed out` : p.name, p.requested])} />

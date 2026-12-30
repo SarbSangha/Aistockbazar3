@@ -58,6 +58,10 @@ export function withSuggestion(fields, s, batch, touched = []) {
   if (!mine('category') && !batch.category && s.category) out.category = s.category;
   if (!mine('kind') && batch.kind === 'photo') out.kind = s.kind;
   if (!mine('moods') && !batch.moods.length) out.moods = s.moods;
+  if (!mine('location')) out.location = s.location;
+  if (!mine('event')) out.event = s.event;
+  if (!mine('people')) out.people = s.people;
+  out.to_check = s.issues;
   out.tags = [...new Set([...fields.tags, ...s.tags])].slice(0, 50);
   return out;
 }

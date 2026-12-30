@@ -49,6 +49,7 @@ MAX_PIXELS = int(os.getenv("MAX_PIXELS", str(150_000_000)))  # guards against de
 # How many uploads may be resized at once in this process (each can use a few hundred MB).
 PROCESS_CONCURRENCY = int(os.getenv("PROCESS_CONCURRENCY", "2"))
 WATERMARK_TEXT = os.getenv("WATERMARK_TEXT", "AIStockBazar")
+COPYRIGHT_NOTICE = os.getenv("COPYRIGHT_NOTICE", "Copyright AIStockBazar. Licensed use only.")  # written into original files
 
 # --- API --------------------------------------------------------------------------
 CORS_ORIGINS = [

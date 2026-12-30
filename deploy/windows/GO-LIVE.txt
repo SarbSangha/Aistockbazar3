@@ -1,0 +1,138 @@
+AI BAZAR 3 - PUT THE WEBSITE ON THE INTERNET FROM A WINDOWS SERVER
+==================================================================
+
+Do every step on the server itself (or through Remote Desktop), signed in as an administrator.
+"This PC" below means the server. It must stay on and online.
+Do the steps in order. If a check fails, stop there and send me the step number and the message.
+
+
+BEFORE YOU START
+  - Windows Server 2016, 2019, 2022 or 2025 with the desktop. (Windows 10 and 11 work too.)
+  - Do not use a server that is a domain controller, or one that already hosts another website.
+  - Which kind of server is it?
+      YOUR OWN server, in your office or home: do every step.
+      A RENTED server (VPS, AWS, Azure...): in step 1, compare with the public IP in the provider's panel.
+      Skip steps 3 and 4. Instead, in the provider's firewall (security group / network rules) allow
+      TCP 80 and 443 from anywhere, and allow Remote Desktop (3389) only from your own address.
+      Give the server a static (reserved / elastic) public IP.
+  - Your domain (GoDaddy), and the login of your internet router or of your server provider.
+  - Copy AiBazar-Server.zip to the server PC. Right-click it > Extract All, and type C:\ as the place.
+    CHECK: this file is now C:\AiBazar\GO-LIVE.txt
+    Do this before step 2: after the setup the folder must stay where it is.
+  - Install Python 3.12 (64-bit) from https://www.python.org/downloads/windows/
+    Leave the "py launcher" option ticked.
+    If the server's browser blocks downloads, download on another PC and copy the file over.
+
+
+STEP 1 - CHECK THE PC AND YOUR INTERNET CONNECTION
+  Double-click 1-Check-PC.bat. Everything should say OK (Caddy comes later, in step 6).
+  It shows your public address and the address of your router page.
+  Open the router page and find its WAN (or Internet) IP address.
+  CHECK: the router's WAN IP is exactly the same as the public address shown.
+  Not the same? Stop and read "If the addresses do not match" below.
+
+
+STEP 2 - SET UP THE WEBSITE
+  Right-click 2-Setup.bat > Run as administrator.
+  It installs the website, starts it, makes it start with Windows and backs it up every night at 03:00.
+  It then opens the admin page and config.env. Copy the ADMIN_TOKEN from config.env and create your
+  owner account, with a long password that you use nowhere else.
+  CHECK: http://localhost:8000 shows the website, and you can sign in at http://localhost:8000/admin
+
+
+STEP 3 - KEEP THIS PC'S ADDRESS THE SAME
+  Router page > DHCP reservation (also called address reservation or static lease).
+  Reserve this PC's address, using the address and MAC shown in step 1.
+  CHECK: restart the PC and run 1-Check-PC.bat again. The PC's address is the same, and
+  http://localhost:8000 opens by itself. Ports 80 and 443 should still be free.
+
+
+STEP 4 - LET THE ROUTER SEND VISITORS TO THIS PC
+  Router page > Port forwarding (or NAT / Virtual server). Add two TCP rules, with this PC's address:
+     outside port 80   ->  this PC, port 80
+     outside port 443  ->  this PC, port 443
+  Do NOT forward port 8000 or 3389, and do not use "DMZ".
+  CHECK: both rules are saved and switched on.
+
+
+STEP 5 - POINT YOUR DOMAIN HERE
+  GoDaddy > My Products > your domain > DNS.
+     A record      name @     value: your public address from step 1
+     CNAME record  name www   value: @
+  Delete any other A or AAAA record for @ or www, and turn off "Forwarding" for the domain.
+  Leave the MX and TXT records alone: they are for email.
+  CHECK (it can take an hour): this shows only your public address
+     nslookup yourdomain.com 8.8.8.8
+
+
+STEP 6 - GO LIVE
+  Download Caddy from https://caddyserver.com/download (Platform: Windows amd64, no extra plugins).
+  Move it to C:\AiBazar\caddy and rename it caddy.exe
+  Right-click 3-Go-Live.bat > Run as administrator. Type your domain, without www.
+  It checks the domain, opens Windows Firewall for Caddy only, stops the PC from sleeping, gets the
+  free HTTPS certificate and makes all this start with Windows.
+  CHECK: it says "The HTTPS certificate is here".
+
+
+STEP 7 - TEST FROM OUTSIDE
+  On a phone with Wi-Fi OFF, open https://yourdomain.com
+  CHECK: the site opens with a padlock. Search, open an image, and sign in.
+  Opening it on your own Wi-Fi may fail with some routers. That is normal; the phone test counts.
+
+
+STEP 8 - RESTART TEST
+  Restart the PC and do not sign in to Windows. Wait 3 minutes and test on the phone again.
+  Then sign in and run Status.bat. CHECK: everything says OK (run Backup-Now.bat once first).
+
+
+ADDING YOUR IMAGES
+  Use the uploader app on your own PC. In its Website box, type https://yourdomain.com
+  The site starts with 37 sample images. Hide or delete them in Admin > Library when yours are in.
+
+
+BACKUPS - IMPORTANT
+  The nightly backup is on the same disk at first, so it does not help if the disk or PC fails.
+  Connect another drive and change BACKUP_DIR in config.env, for example BACKUP_DIR=E:/AiBazar-backups
+  Then run Backup-Now.bat and see that the folder fills.
+  To restore: Task Scheduler > stop "AiBazar Website". In C:\AiBazar\data, move the three
+  aistockbazar3.db* files somewhere safe. Copy the newest file from the backup's "database" folder there,
+  named aistockbazar3.db, and copy the backup's "media" folder over data\media. Run the task again.
+
+
+UPDATING THE WEBSITE LATER
+  Run Backup-Now.bat. Stop "AiBazar Website" in Task Scheduler. Delete C:\AiBazar\app only, then extract
+  the new zip to C:\ again and run 2-Setup.bat as administrator.
+  Never delete data, backups, caddy or config.env.
+
+
+KEEPING IT SAFE AND ONLINE
+  - Run Status.bat once a week, and keep Windows updated.
+  - A normal home connection can get a new public address. Then the site stops until you change the A record.
+    Status.bat tells you. A static IP from your internet provider avoids this.
+  - A power or internet cut takes the site offline. A UPS for the PC and router helps.
+  - Use this PC only for the website if you can, and never share config.env or the ADMIN_TOKEN.
+
+
+IF IIS IS USING THE PORTS (STEP 1)
+  IIS is the web server built into Windows Server. If any other website or company program on this server
+  uses it, STOP and tell me: turning it off would take that offline.
+  If nothing uses it, in PowerShell as administrator:
+     Stop-Service W3SVC
+     Set-Service W3SVC -StartupType Disabled
+  Then run 1-Check-PC.bat again. To undo: Set-Service W3SVC -StartupType Automatic; Start-Service W3SVC
+
+
+IF THE ADDRESSES DO NOT MATCH (STEP 1)
+  Your provider shares one public address between customers, so visitors cannot reach your PC directly.
+  Either ask the provider for a static public IP, or tell me and I will prepare a Cloudflare Tunnel
+  instead, which needs no public IP and no router changes. Do not do steps 3 to 6 before that.
+
+
+IF SOMETHING GOES WRONG
+  A task will not start: a company policy may block "Log on as a batch job". Ask whoever manages the server.
+  Website:      logs\website.log
+  HTTPS:        logs\caddy.log
+  Lost password, in PowerShell as administrator:
+     cd C:\AiBazar\app\backend
+     $env:DATA_DIR = "C:/AiBazar/data"
+     .venv\Scripts\python -m app.cli set-password you@example.com

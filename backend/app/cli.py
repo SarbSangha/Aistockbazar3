@@ -5,7 +5,9 @@
   python -m app.cli import PHOTOS_DIR --category-from-folder --workers 8
   python -m app.cli reprocess            # rebuild every rendition (e.g. new watermark)
   python -m app.cli palettes             # colour histograms for images that have none
+  python -m app.cli clean-originals      # take GPS and camera data out of files uploaded before this was automatic
   python -m app.cli stats
+  python -m app.cli set-password EMAIL   # when someone is locked out; asks for the new password
 
 The importer resizes on every CPU core, skips files already in the catalogue (by content
 hash, so a stopped import can simply be run again) and commits in batches.
@@ -16,6 +18,7 @@ CSV columns (only `file` is required; others fall back to the command-line optio
 """
 import argparse
 import csv
+import getpass
 import logging
 import os
 import sys
@@ -25,9 +28,10 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from . import imaging, services
+from . import file_info, imaging, services
+from .auth import end_all_sessions, hash_password, password_problem
 from .db import migrate, session_scope
-from .models import Category, Image
+from .models import AuditEvent, Category, Image, User
 from .routers.images import title_from_filename
 from .routers.catalog import slugify
 
@@ -187,6 +191,30 @@ def cmd_palettes(_args) -> int:
     return 0
 
 
+def cmd_clean_originals(_args) -> int:
+    """Safe to run again: a clean file stays as it is."""
+    from .storage import get_storage
+    with session_scope() as db:
+        todo = db.execute(select(Image.id, Image.code, Image.asset_key, Image.original_ext).order_by(Image.id)).all()
+    storage, changed, failed = get_storage(), 0, 0
+    for image_id, code, key, ext in todo:
+        name = imaging.original_key(key, ext)
+        try:
+            data = storage.get_private(name)
+            new = file_info.clean(data)
+        except Exception as e:  # noqa: BLE001 - go on with the others, and say which failed
+            log.warning("%s was not cleaned: %s", code, e)
+            failed += 1
+            continue
+        if new != data:
+            storage.put_private(name, new, imaging.MIMES[ext])
+            with session_scope() as db:
+                db.get(Image, image_id).original_bytes = len(new)
+            changed += 1
+    log.info("%d files cleaned, %d already clean, %d failed", changed, len(todo) - changed - failed, failed)
+    return 1 if failed else 0
+
+
 def cmd_stats(_args) -> int:
     with session_scope() as db:
         total = db.scalar(select(func.count()).select_from(Image))
@@ -196,6 +224,27 @@ def cmd_stats(_args) -> int:
             select(Category.name, func.count(Image.id)).outerjoin(Image).group_by(Category.id).order_by(Category.sort_order)
         ):
             print(f"  {name:<20} {n}")
+    return 0
+
+
+def cmd_set_password(args) -> int:
+    with session_scope() as db:
+        user = db.scalars(select(User).where(User.email == args.email.strip().lower())).first()
+        if user is None:
+            print("No account has that email")
+            return 1
+        print(f"{user.email} ({user.role}). Nothing shows while you type.")
+        password = getpass.getpass("New password: ")
+        if problem := password_problem(password):
+            print(problem)
+            return 1
+        if getpass.getpass("Type it again: ") != password:
+            print("The two passwords are different. Nothing was changed")
+            return 1
+        user.password_hash = hash_password(password)
+        end_all_sessions(db, user.id)
+        db.add(AuditEvent(actor_id=None, actor_label="server command line", action="password.reset", target=user.email, detail=""))
+    print("Password changed. Every device was signed out; sign in with the new password")
     return 0
 
 
@@ -223,7 +272,12 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_reprocess)
 
     sub.add_parser("palettes", help="Colour histograms for images that have none").set_defaults(fn=cmd_palettes)
+    sub.add_parser("clean-originals", help="Remove GPS and camera data from stored files").set_defaults(fn=cmd_clean_originals)
     sub.add_parser("stats", help="Catalogue size").set_defaults(fn=cmd_stats)
+
+    p = sub.add_parser("set-password", help="Set a new password for an account")
+    p.add_argument("email")
+    p.set_defaults(fn=cmd_set_password)
 
     args = parser.parse_args(argv)
     migrate()

@@ -50,7 +50,11 @@ export function FiltersDialog() {
   const { countFor } = h;
   const [s, setS] = useState(h.state);
   const [count, setCount] = useState(null);
-  const groups = [['type', 'Image type', TYPES], ['mood', 'Mood', MOODS], ['format', 'Orientation', FORMATS]];
+  const [used, setUsed] = useState({ locations: [], events: [] });
+  useEffect(() => { api.places().then(setUsed).catch(() => {}); }, []);
+  const names = (list, now) => ['Any', ...new Set([...(now === 'Any' ? [] : [now]), ...list.map((x) => x.name)])].slice(0, 13);
+  const groups = [['type', 'Image type', TYPES], ['mood', 'Mood', MOODS], ['format', 'Orientation', FORMATS],
+    ['place', 'Place', names(used.locations, s.place)], ['event', 'Event', names(used.events, s.event)]].filter(([, , o]) => o.length > 1);
   useEffect(() => {
     let live = true;
     setCount(null);
@@ -71,7 +75,7 @@ export function FiltersDialog() {
         ))}
       </div>
       <div className="line">
-        <button type="button" id="resetF" onClick={() => setS({ ...s, type: 'All images', mood: 'Any', format: 'Any' })}>Reset filters</button>
+        <button type="button" id="resetF" onClick={() => setS({ ...s, type: 'All images', mood: 'Any', format: 'Any', place: 'Any', event: 'Any' })}>Reset filters</button>
         <button type="button" className="pill dark" id="apply" onClick={() => h.change(s)}>
           {count === null ? 'Counting…' : count < 0 ? 'Show images' : `Show ${plural(count, 'image')}`}
         </button>

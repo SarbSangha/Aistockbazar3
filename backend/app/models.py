@@ -93,6 +93,10 @@ class Image(Base):
     status: Mapped[str] = mapped_column(String(12), default="published")  # published | draft
     price_inr: Mapped[int] = mapped_column(Integer, default=999)
     model_released: Mapped[bool] = mapped_column(Boolean, default=False)
+    people: Mapped[bool] = mapped_column(Boolean, default=False)  # shows a recognisable person
+    to_check: Mapped[str] = mapped_column(String(200), default="")  # comma-separated keys of ai_prompt.ISSUES
+    location: Mapped[str] = mapped_column(String(120), default="")  # "Jaipur, Rajasthan"; empty when not known
+    event: Mapped[str] = mapped_column(String(120), default="")  # "Diwali 2026"
     # Comma-separated moods (warm, calm, bright) used by the Mood filter and Style Match.
     moods: Mapped[str] = mapped_column(String(80), default="")
 
@@ -110,8 +114,10 @@ class Image(Base):
     palette: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
 
     downloads: Mapped[int] = mapped_column(Integer, default=0)
-    # Title, description, category, tags, code in one string: the full-text index reads it.
-    search_text: Mapped[str] = mapped_column(Text, default="")
+    # What the full-text index reads, most important field first. Written by search.fill().
+    search_title: Mapped[str] = mapped_column(Text, default="")
+    search_tags: Mapped[str] = mapped_column(Text, default="")
+    search_about: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

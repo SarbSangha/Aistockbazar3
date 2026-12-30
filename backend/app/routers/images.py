@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response as RawResponse
-from sqlalchemy import func, literal, select, update
+from sqlalchemy import func, literal, or_, select, update
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -38,6 +38,9 @@ def list_images(
     model_released: bool | None = None,
     min_price: int | None = Query(default=None, ge=0),
     max_price: int | None = Query(default=None, ge=0),
+    location: str | None = Query(default=None, max_length=120, description="Place, or part of it: Jaipur finds Jaipur, Rajasthan"),
+    event: str | None = Query(default=None, max_length=120, description="Event, or part of it: Diwali finds Diwali 2026"),
+    review: bool = Query(default=False, description="Only images a person should look at (team only)"),
     codes: str | None = Query(default=None, description="Comma-separated image codes, e.g. a cart"),
     sort: Sort | None = Query(default=None, description="Defaults to relevance when searching, else newest"),
     page: int = Query(default=1, ge=1, le=1000),
@@ -48,15 +51,18 @@ def list_images(
 ):
     if status == "published":
         stmt = services.published()
+        if review:
+            require_admin(staff)
     else:
         require_admin(staff)
         stmt = select(Image) if status == "all" else select(Image).where(Image.status == status)
     words, implied_kind = search.parse(q)
-    rank = None
+    rank, asked = None, None
     if q and q.strip() and not search.terms(q):
         stmt = stmt.where(False)  # only punctuation: nothing can match
     if words:
-        stmt, rank = search.apply(stmt, words)
+        asked = search.plan(db, words, status)
+        stmt, rank = search.apply(stmt, asked)
     if implied_kind:  # "holi photos" means photos only
         stmt = stmt.where(Image.kind == implied_kind)
     if mood:
@@ -83,6 +89,11 @@ def list_images(
         stmt = stmt.where(Image.orientation == orientation)
     if model_released is not None:
         stmt = stmt.where(Image.model_released == model_released)
+    for column, wanted in ((Image.location, location), (Image.event, event)):
+        if wanted and wanted.strip():
+            stmt = stmt.where(func.lower(column).contains(wanted.strip().lower(), autoescape=True))
+    if review:
+        stmt = stmt.where(or_(Image.to_check != "", Image.people.is_(True) & Image.model_released.is_(False)))
     if min_price is not None:
         stmt = stmt.where(Image.price_inr >= min_price)
     if max_price is not None:
@@ -93,7 +104,7 @@ def list_images(
 
     sort = sort or ("relevance" if rank is not None else "newest")
     order = {
-        "relevance": [rank] if rank is not None else [Image.created_at.desc()],
+        "relevance": rank if rank is not None else [Image.created_at.desc()],
         "newest": [Image.created_at.desc()],
         "oldest": [Image.created_at.asc()],
         "popular": [Image.downloads.desc(), Image.created_at.desc()],
@@ -107,14 +118,17 @@ def list_images(
         stmt.order_by(*order, Image.id.desc()).limit(page_size).offset((page - 1) * page_size)
     ).unique().all()
 
-    cacheable = status == "published" and sort != "random"
+    for_team = status != "published" or review
+    cacheable = not for_team and sort != "random"
     response.headers["Cache-Control"] = LIST_CACHE if cacheable else "private, no-store"
     return {
-        "items": [services.image_out(i) for i in rows],
+        "items": [services.image_out(i, staff=for_team) for i in rows],
         "total": total,
         "page": page,
         "page_size": page_size,
         "has_more": page * page_size < total,
+        "match": asked.match if asked else "all",
+        "corrected": asked.corrected if asked and total else None,
     }
 
 
@@ -126,6 +140,18 @@ def _get(db: Session, code: str, published_only: bool = True) -> Image:
     if image is None:
         raise HTTPException(status_code=404, detail="Image not found")
     return image
+
+
+@router.get("/places")
+def places(response: Response, db: Session = Depends(get_db)) -> dict[str, list[dict]]:
+    """The places and events that published images have, commonest first, for the site's filters."""
+    response.headers["Cache-Control"] = LIST_CACHE
+
+    def used(column):
+        n = func.count()
+        return [{"name": name, "count": c} for name, c in db.execute(
+            select(column, n).where(Image.status == "published", column != "").group_by(column).order_by(n.desc(), column).limit(40))]
+    return {"locations": used(Image.location), "events": used(Image.event)}
 
 
 @router.get("/recommend", response_model=list[ImageOut])
@@ -225,6 +251,11 @@ def upload_image(
     model_released: bool = Form(default=False),
     moods: str = Form(default="", description="Comma-separated: warm, calm, bright"),
     status: Literal["published", "draft"] = Form(default="published"),
+    people: bool = Form(default=False, description="Shows a recognisable person: saved as a draft without a signed release"),
+    to_check: str = Form(default="", max_length=600, description="Things to look at before publishing, separated by |"),
+    location: str = Form(default="", max_length=120),
+    event: str = Form(default="", max_length=120),
+    publish_anyway: bool = Form(default=False, description="Publish a recognisable person without a signed release"),
     staff: Staff = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
@@ -233,11 +264,12 @@ def upload_image(
         meta = services.ImageMeta(
             title=title, category=category, description=description, tags=services.clean_tags(tags),
             kind=kind, price_inr=price_inr, model_released=model_released, status=status,
-            moods=services.clean_moods(moods),
+            moods=services.clean_moods(moods), people=people, to_check=services.clean_issues(to_check),
+            location=location, event=event, publish_anyway=publish_anyway,
         )
         image = services.create_image(db, data, meta)
         audit(db, staff, "image.upload", image.code, image.title)
-        return services.image_out(image)
+        return services.image_out(image, staff=True)
     except services.CatalogError as e:
         _raise(e)
 
@@ -286,8 +318,8 @@ def edit_image(code: str, body: ImageUpdate, staff: Staff = Depends(require_admi
     try:
         changes = body.model_dump(exclude_unset=True)
         image = services.update_image(db, _get(db, code, published_only=False), dict(changes))
-        audit(db, staff, "image.edit", image.code, ", ".join(sorted(changes)))
-        return services.image_out(image)
+        audit(db, staff, "image.edit", image.code, ", ".join(sorted(k for k, v in changes.items() if v is not None)))
+        return services.image_out(image, staff=True)
     except services.CatalogError as e:
         _raise(e)
 

@@ -83,6 +83,10 @@ chooses and sends only the numbers, never the picture; the server ranks the cata
 histograms overlap. For images uploaded before this existed, run
 `python -m app.cli palettes` once to fill them in.
 
+Originals are stored without GPS, camera and other hidden data, with the line in `COPYRIGHT_NOTICE` added. For files uploaded
+before that was automatic, run `python -m app.cli clean-originals` once. Search is measured by
+`tests/test_search_quality.py`: add a line there when a buyer's search goes wrong, and synonyms in `app/words.py`.
+
 ## Accounts, plans and licences
 
 Same as option 2. Customers sign up with email and password, or Google (set `GOOGLE_CLIENT_ID`;
@@ -145,6 +149,14 @@ python tools/push_images.py PHOTOS_DIR --site https://aistockbazar3.onrender.com
 ```
 
 ## Deploy
+
+### On a Windows PC
+
+`deploy/windows/GO-LIVE.txt` is the step-by-step guide. Build the package for that PC with
+`cd frontend && npm run build`, then `backend/.venv/Scripts/python deploy/windows/package.py`, which writes
+`AiBazar-Server.zip` (site, setup scripts, nightly backup, Caddy settings; no data or secrets).
+
+### On Render
 
 `render.yaml` is a Render Blueprint: on Render choose **New > Blueprint**, pick the repository,
 and it builds the `Dockerfile` (one container: FastAPI serving the built React app) on the free

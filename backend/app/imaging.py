@@ -17,7 +17,10 @@ from . import colour, config
 
 Image.MAX_IMAGE_PIXELS = config.MAX_PIXELS
 
-FORMATS = {"JPEG": (".jpg", "image/jpeg"), "PNG": (".png", "image/png"), "WEBP": (".webp", "image/webp")}
+FORMATS = {"JPEG": (".jpg", "image/jpeg"), "PNG": (".png", "image/png"), "WEBP": (".webp", "image/webp"),
+           "MPO": (".jpg", "image/jpeg")}  # how many phones save a JPEG: with a second picture inside
+
+MIMES = {ext: mime for ext, mime in FORMATS.values()}
 
 # name, longest side in px, watermark?
 RENDITIONS = (("preview", 1600, True), ("small", 960, False), ("thumb", 480, False))
@@ -76,7 +79,7 @@ def process(data: bytes) -> Processed:
         orig_w, orig_h = im.size
         if im.getexif().get(0x0112) in (5, 6, 7, 8):  # EXIF says the camera was turned 90°
             orig_w, orig_h = orig_h, orig_w
-        if fmt == "JPEG":
+        if fmt in ("JPEG", "MPO"):
             # Let libjpeg decode at reduced scale: much faster and lighter for huge photos.
             im.draft("RGB", (RENDITIONS[0][1] * 2, RENDITIONS[0][1] * 2))
         im = ImageOps.exif_transpose(im)
@@ -136,7 +139,7 @@ def palette_from_file(data: bytes) -> bytes:
 def small_jpeg(data: bytes, size: int = 1024) -> bytes:
     """A small plain JPEG for the AI to read (describe.py): upright, on white, no EXIF or location."""
     try:
-        im = Image.open(io.BytesIO(data), formats=list(FORMATS))
+        im = Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"])
         im.draft("RGB", (size * 2, size * 2))
         im = ImageOps.exif_transpose(im)
         if im.mode in ("RGBA", "LA", "P"):

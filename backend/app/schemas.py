@@ -28,6 +28,10 @@ class Image(BaseModel):
     thumb_url: str = Field(description="480 px rendition")
     preview_url: str = Field(description="1600 px rendition with a watermark")
     created_at: str
+    location: str = ""
+    event: str = ""
+    people: bool | None = Field(default=None, description="Shows a recognisable person (team only)")
+    to_check: list[str] | None = Field(default=None, description="What a person should look at (team only)")
 
 
 class ImagePage(BaseModel):
@@ -36,6 +40,8 @@ class ImagePage(BaseModel):
     page: int
     page_size: int
     has_more: bool
+    match: Literal["all", "closest"] = "all"  # closest: no image matches every word of the search
+    corrected: str | None = None  # the search as understood, when a spelling slip was fixed
 
 
 class ImageUpdate(BaseModel):
@@ -48,6 +54,11 @@ class ImageUpdate(BaseModel):
     price_inr: int | None = Field(default=None, ge=0)
     model_released: bool | None = None
     moods: list[Mood] | None = None
+    people: bool | None = None
+    to_check: list[str] | None = None
+    location: str | None = Field(default=None, max_length=120)
+    event: str | None = Field(default=None, max_length=120)
+    publish_anyway: bool = False
 
 
 class BulkResult(BaseModel):

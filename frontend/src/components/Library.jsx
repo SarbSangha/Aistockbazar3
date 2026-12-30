@@ -84,10 +84,14 @@ export default function Library({ ref }) {
   const heading = useRef(null);
   const cats = useRef(null);
   const defaults = blank();
-  const applies = ['type', 'mood', 'format'].filter((k) => state[k] !== defaults[k]);
+  const applies = ['type', 'mood', 'format', 'place', 'event'].filter((k) => state[k] !== defaults[k]);
   const head = state.favs ? 'Saved images' : state.personal ? 'Your style matches' : state.group ? state.group.title : state.q ? `Results for “${state.q}”` : '';
   const n = results.total;
-  const sub = plural(n, 'image') + (state.favs ? ' on this browser' : state.personal ? ' based on your three picks' : '');
+  const understood = state.q && n > 0 && [
+    results.corrected && `Showing results for “${results.corrected}”`,
+    results.closest && 'No image matches every word. These are the closest',
+  ].filter(Boolean).join('. ');
+  const sub = (understood ? `${understood} · ` : '') + plural(n, 'image') + (state.favs ? ' on this browser' : state.personal ? ' based on your three picks' : '');
   const showPromo = !head && !applies.length && state.cat === 'All';
   const more = useRef(-1);
 
@@ -112,7 +116,7 @@ export default function Library({ ref }) {
     grid = (
       <div className="blank">
         <h3>{empty ? 'Your shortlist starts here' : 'No matching images'}</h3>
-        <p>{empty ? 'Tap the heart on an image to keep it here.' : 'Try a broader search or remove a filter.'}</p>
+        <p>{empty ? 'Tap the heart on an image to keep it here.' : 'Try fewer or simpler words, or remove a filter.'}</p>
         <button type="button" className="pill dark" onClick={() => h.change()}>{empty ? 'Explore images' : 'Reset search'}</button>
       </div>
     );

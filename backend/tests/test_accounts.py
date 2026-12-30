@@ -225,3 +225,21 @@ def test_team_accounts_cannot_request_plans(client):
             db.get(User, uid).role = role
         assert b.post("/api/account/requests", json={"plan": "monthly"}).status_code == 403
     assert b.get("/api/account").json()["requests"] == []
+
+
+def test_set_password_from_the_command_line(client, monkeypatch, capsys):
+    from app import cli
+    email = "lockedout@example.com"
+    headers = {"X-Requested-With": "aisb"}
+    with TestClient(app) as c:
+        assert c.post("/api/auth/signup", headers=headers, json={"email": email, "password": "first-pass-1", "name": "Lo"}).status_code == 201
+        typed = iter(["short", "second-pass-2", "different-3", "second-pass-2", "second-pass-2"])
+        monkeypatch.setattr(cli.getpass, "getpass", lambda _: next(typed))
+        assert cli.main(["set-password", "nobody@example.com"]) == 1
+        assert cli.main(["set-password", email]) == 1  # too short
+        assert cli.main(["set-password", email]) == 1  # not the same twice
+        assert cli.main(["set-password", email.upper()]) == 0
+        assert "second-pass-2" not in capsys.readouterr().out
+        assert c.get("/api/auth/me").json().get("user") is None
+        assert c.post("/api/auth/login", headers=headers, json={"email": email, "password": "first-pass-1"}).status_code == 401
+        assert c.post("/api/auth/login", headers=headers, json={"email": email, "password": "second-pass-2"}).status_code == 200

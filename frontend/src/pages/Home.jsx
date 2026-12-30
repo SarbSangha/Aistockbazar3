@@ -95,6 +95,7 @@ export default function Home() {
           key, pages: want, loading: false, error: '',
           items: [...(same ? f.items : []), ...rs.flatMap((r) => r.items).map(normalize)],
           total: rs.length ? rs[rs.length - 1].total : f.total,
+          closest: rs.length ? rs[0].match === 'closest' : f.closest, corrected: rs.length ? rs[0].corrected : f.corrected,
         }));
       })
       .catch((e) => live && setFeed((f) => ({ ...f, key, loading: false, error: e.message })));
@@ -106,7 +107,8 @@ export default function Home() {
   const filtered = useMemo(() => (fixed ? fixed.filter((i) => matches(i, state)) : null), [fixed, state]);
   const results = filtered
     ? { items: filtered.slice(0, limit), total: filtered.length, loading: state.favs && savedItems === null, error: '' }
-    : { items: feed.key === key ? feed.items.slice(0, limit) : [], total: feed.key === key ? feed.total : 0, loading: feed.loading || feed.key !== key, error: feed.error };
+    : { items: feed.key === key ? feed.items.slice(0, limit) : [], total: feed.key === key ? feed.total : 0, loading: feed.loading || feed.key !== key, error: feed.error,
+      ...(feed.key === key && { closest: feed.closest, corrected: feed.corrected }) };
 
   // Record what the visitor asked the gallery for, whichever control they used.
   const seen = useRef(state);
@@ -117,7 +119,7 @@ export default function Home() {
     if (state.group?.collection && state.group.collection !== was.group?.collection) track('collection', state.group.title);
     if (state.favs && !was.favs) track('saved_view');
     const none = blank();
-    const on = ['type', 'mood', 'format'].filter((k) => state[k] !== none[k]);
+    const on = ['type', 'mood', 'format', 'place', 'event'].filter((k) => state[k] !== none[k]);
     if (on.length && on.some((k) => state[k] !== was[k])) track('filter', on.map((k) => state[k]).join(', '));
   }, [state]);
   const searched = useRef('');
@@ -125,7 +127,7 @@ export default function Home() {
     if (!state.q) searched.current = '';
     else if (!results.loading && !results.error && searched.current !== state.q) {
       searched.current = state.q;
-      track('search', state.q, { value: results.total });
+      track('search', state.q, { value: results.closest ? 0 : results.total }); // the admin sees what the catalogue lacks
     }
   }, [state.q, results.loading, results.error, results.total]);
 

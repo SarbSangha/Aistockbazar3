@@ -40,6 +40,7 @@ export const api = {
   /** Images like all of these together (Style Match). */
   recommend: (codes, limit = 24) =>
     request(`/api/images/recommend?${new URLSearchParams({ codes: codes.join(','), limit })}`),
+  places: () => request('/api/images/places'),
   /** Search by colour: send a reference picture's 216-bin histogram, get the closest images. */
   colourMatch: (bins, exclude, limit = 12) => request('/api/images/colour-match', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bins, exclude, limit }),

@@ -73,7 +73,7 @@ export function normalize(img) {
 /* ---------- search state ---------- */
 
 export const blank = () => ({
-  q: '', cat: 'All', type: 'All images', mood: 'Any', format: 'Any',
+  q: '', cat: 'All', type: 'All images', mood: 'Any', format: 'Any', place: 'Any', event: 'Any',
   group: null, // { title, collection } from the server, or { title, items } for a fixed list
   favs: false,
   personal: null, // Style Match results (items)
@@ -87,6 +87,8 @@ export function apiParams(s, categories) {
     kind: KIND[s.type],
     mood: s.mood === 'Any' ? undefined : s.mood.toLowerCase(),
     orientation: s.format === 'Any' ? undefined : s.format.toLowerCase(),
+    location: s.place === 'Any' ? undefined : s.place,
+    event: s.event === 'Any' ? undefined : s.event,
     collection: s.group?.collection,
   };
 }
@@ -96,6 +98,8 @@ export function matches(item, s) {
   return (s.cat === 'All' || item.category === s.cat)
     && (s.type === 'All images' || item.kind === KIND[s.type])
     && (s.mood === 'Any' || item.moods.includes(s.mood.toLowerCase()))
+    && (s.place === 'Any' || item.location === s.place)
+    && (s.event === 'Any' || item.event === s.event)
     && (s.format === 'Any' || item.orientation === s.format.toLowerCase());
 }
 

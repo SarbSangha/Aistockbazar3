@@ -27,7 +27,7 @@ ADMIN = {"X-Admin-Token": "secret"}
 GOOD = {
     "title": "  Lighting diyas on a doorstep ", "description": "A woman lights clay lamps.", "category": "festivals",
     "tags": ["Diya", "oil lamp", "diya", "red, gold"], "moods": ["bright", "warm"], "kind": "photo",
-    "people": True, "issues": ["unclear", "unclear"],
+    "people": True, "location": " Jaipur,  Rajasthan ", "event": "Diwali", "issues": ["unclear", "unclear"],
 }
 
 
@@ -89,6 +89,7 @@ def test_suggestion(client, claude):
     assert r.json() == {
         "title": "Lighting diyas on a doorstep", "description": "A woman lights clay lamps.", "category": "festivals",
         "tags": ["diya", "oil lamp", "red", "gold"], "moods": ["warm", "bright"], "kind": "photo", "people": True,
+        "location": "Jaipur, Rajasthan", "event": "Diwali",
         "issues": [describe.ISSUES["unclear"]]}
     sent = claude.calls[0]
     assert sent["model"] == "claude-opus-5-6" and sent["fallbacks"] == "default"

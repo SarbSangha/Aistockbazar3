@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminApi, formatCount, formatINR, mediaUrl } from '../../api';
 import Icon from './AdminIcon';
-import ImageFields, { validate } from './ImageFields';
+import ImageFields, { askAnyway, needsRelease, validate } from './ImageFields';
 
 const PAGE = 30;
 
@@ -27,7 +27,7 @@ export default function LibraryPanel({ categories, reloadCategories, refreshKey,
     const mine = ++seq.current;
     setLoading(true); setError('');
     try {
-      const res = await adminApi.images({ q: query, status, category, page, page_size: PAGE, sort: query ? 'relevance' : 'newest' });
+      const res = await adminApi.images({ q: query, ...(status === 'review' ? { status: 'all', review: true } : { status }), category, page, page_size: PAGE, sort: query ? 'relevance' : 'newest' });
       if (mine !== seq.current) return;
       setData((prev) => ({ ...res, items: page === 1 ? res.items : [...prev.items, ...res.items] }));
     } catch (e) {
@@ -52,12 +52,14 @@ export default function LibraryPanel({ categories, reloadCategories, refreshKey,
     const total = queue.length;
     let done = 0;
     let problem = null;
+    const faces = to === 'published' ? queue.filter(needsRelease) : [];
+    if (faces.length && !askAnyway(faces.length)) return;
     setSaving({ done, total }); setError('');
     const worker = async () => {
       while (queue.length) {
         const img = queue.shift();
         try {
-          replace(await adminApi.update(img.code, { status: to }));
+          replace(await adminApi.update(img.code, { status: to, publish_anyway: to === 'published' }));
           done += 1;
           setPicked((old) => { const next = new Set(old); next.delete(img.code); return next; });
           setSaving({ done, total });
@@ -78,8 +80,10 @@ export default function LibraryPanel({ categories, reloadCategories, refreshKey,
   };
 
   const toggleStatus = async (img) => {
+    const publish = img.status !== 'published';
+    if (publish && needsRelease(img) && !askAnyway()) return;
     try {
-      const next = await adminApi.update(img.code, { status: img.status === 'published' ? 'draft' : 'published' });
+      const next = await adminApi.update(img.code, { status: publish ? 'published' : 'draft', publish_anyway: publish });
       replace(next);
       notify(next.status === 'published' ? `${next.code} is live` : `${next.code} is now a draft`);
     } catch (e) { fail(e); }
@@ -106,6 +110,7 @@ export default function LibraryPanel({ categories, reloadCategories, refreshKey,
             <option value="all">All images</option>
             <option value="published">Published</option>
             <option value="draft">Drafts</option>
+            <option value="review">Needs a look</option>
           </select>
           <Icon name="chevron" />
         </div>
@@ -179,8 +184,12 @@ function LibraryRow({ img, picked, onPick, busy, onEdit, onToggle, onDelete }) {
         <p className="medium lib-title">{img.title}</p>
         <p className="t-meta">
           {img.code} · {img.category} · {img.kind} · {img.width} × {img.height}
+          {img.location && ` · ${img.location}`}{img.event && ` · ${img.event}`}
           {img.tags.length > 0 && <> · {img.tags.slice(0, 4).join(', ')}{img.tags.length > 4 ? '…' : ''}</>}
         </p>
+        {(img.to_check?.length > 0 || needsRelease(img)) && (
+          <p className="t-meta err-text">{[...(img.to_check || []), ...(needsRelease(img) ? ['Recognisable person, no signed release'] : [])].join('. ')}</p>
+        )}
       </div>
       <span className="lib-price mono">{formatINR(img.price_inr)}</span>
       <span className={`badge ${img.status === 'published' ? 'b-accent' : 'b-neutral'}`}>
@@ -207,6 +216,7 @@ function EditModal({ img, categories, reloadCategories, onClose, onSaved, onUnau
   const [fields, setFields] = useState({
     title: img.title, category: img.category_slug, description: img.description, tags: img.tags,
     kind: img.kind, price_inr: img.price_inr, model_released: img.model_released, status: img.status, moods: img.moods || [],
+    people: !!img.people, location: img.location || '', event: img.event || '',
   });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -224,10 +234,12 @@ function EditModal({ img, categories, reloadCategories, onClose, onSaved, onUnau
     const errs = validate(fields);
     setErrors(errs);
     if (Object.keys(errs).length) return;
+    const newly = fields.status === 'published' && needsRelease(fields) && !(img.status === 'published' && needsRelease(img));
+    if (newly && !askAnyway()) return;
     setSaving(true); setError('');
     try {
       onSaved(await adminApi.update(img.code, {
-        ...fields, title: fields.title.trim(), description: fields.description.trim(), price_inr: Number(fields.price_inr),
+        ...fields, title: fields.title.trim(), description: fields.description.trim(), price_inr: Number(fields.price_inr), publish_anyway: newly,
       }));
     } catch (err) {
       if (err.status === 401) onUnauthorized();

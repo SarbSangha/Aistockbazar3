@@ -36,6 +36,8 @@ class Suggestion(BaseModel):
     moods: list[str]
     kind: str
     people: bool = Field(description="A recognisable face: needs a signed release to sell as model released")
+    location: str = Field(default="", description="Only when certain or in the uploader's note")
+    event: str = ""
     issues: list[str] = Field(description="Reasons a person should look before this goes live")
 
 
@@ -58,7 +60,7 @@ def _answer_model(slugs: list[str]) -> type[BaseModel]:
         "ImageDetails",
         title=(str, ...), description=(str, ...), category=(category, ...), tags=(list[str], ...),
         moods=(list[Literal[services.MOODS]], ...), kind=(Literal[services.KINDS], ...),
-        people=(bool, ...), issues=(list[Literal[tuple(ISSUES)]], ...),
+        people=(bool, ...), location=(str, ...), event=(str, ...), issues=(list[Literal[tuple(ISSUES)]], ...),
     )
 
 
@@ -121,5 +123,7 @@ def _tidy(a) -> Suggestion:
     return Suggestion(
         title=title, description=" ".join(a.description.split()), category=a.category or "",
         tags=services.clean_tags(",".join(a.tags))[:MAX_TAGS], moods=services.clean_moods(list(a.moods)),
-        kind=a.kind, people=a.people, issues=[ISSUES[i] for i in dict.fromkeys(a.issues)],
+        kind=a.kind, people=a.people,
+        location=" ".join(a.location.split())[:120], event=" ".join(a.event.split())[:120],
+        issues=[ISSUES[i] for i in dict.fromkeys(a.issues)],
     )

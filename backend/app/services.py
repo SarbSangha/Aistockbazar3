@@ -9,7 +9,8 @@ from sqlalchemy import Select, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import imaging, search
+from . import file_info, imaging, search
+from .ai_prompt import ISSUES
 from .config import IS_SQLITE, PROCESS_CONCURRENCY
 from .models import Category, Collection, Image, Tag, collection_images, image_tags
 from .storage import get_storage
@@ -48,6 +49,11 @@ class ImageMeta:
     model_released: bool = False
     moods: list[str] = field(default_factory=list)
     status: str = "published"
+    people: bool = False  # shows a recognisable person
+    to_check: list[str] = field(default_factory=list)  # keys of ai_prompt.ISSUES
+    location: str = ""
+    event: str = ""
+    publish_anyway: bool = False  # publish although a recognisable person has no signed release
     code: str | None = None  # normally assigned automatically
     created_at: datetime | None = None
 
@@ -87,6 +93,15 @@ def clean_moods(raw: str | list[str] | None) -> list[str]:
     if unknown:
         raise CatalogError(422, f"Unknown mood: {', '.join(sorted(unknown))}. Use {', '.join(MOODS)}")
     return [m for m in MOODS if m in wanted]
+
+
+def clean_issues(raw: str | list[str] | None) -> list[str]:
+    """Keys of ISSUES, from keys or from the sentences people see (separated by "|" in a string)."""
+    items = {str(i).strip() for i in ((raw.split("|") if isinstance(raw, str) else raw) or [])}
+    return [k for k, label in ISSUES.items() if k in items or label in items]
+
+
+NEEDS_RELEASE = "Shows a recognisable person and has no signed release"
 
 
 def mood_list(image: Image) -> list[str]:
@@ -160,6 +175,14 @@ def create_image(db: Session, data: bytes, meta: ImageMeta, processed: imaging.P
             except imaging.InvalidImage as e:
                 raise CatalogError(415, str(e)) from e
 
+    try:
+        data = file_info.clean(data)  # customers download this file: no GPS place or camera details in it
+    except file_info.CannotClean as e:
+        raise CatalogError(415, f"The hidden data in this file could not be removed. Save it again as JPEG. {e}") from e
+    status = meta.status
+    if status == "published" and meta.people and not meta.model_released and not meta.publish_anyway:
+        status = "draft"  # a person decides, in the Library
+
     asset_key = secrets.token_hex(16)
     store_files(asset_key, 1, processed, data)
 
@@ -170,7 +193,11 @@ def create_image(db: Session, data: bytes, meta: ImageMeta, processed: imaging.P
         description=meta.description.strip(),
         category=category,
         kind=meta.kind,
-        status=meta.status,
+        status=status,
+        people=meta.people,
+        to_check=",".join(clean_issues(meta.to_check)),
+        location=" ".join(meta.location.split())[:120],
+        event=" ".join(meta.event.split())[:120],
         price_inr=meta.price_inr,
         model_released=meta.model_released,
         moods=",".join(clean_moods(meta.moods)),
@@ -194,7 +221,7 @@ def create_image(db: Session, data: bytes, meta: ImageMeta, processed: imaging.P
             db.flush()  # assigns image.id
             if not meta.code:
                 image.code = f"{CODE_PREFIX}-{CODE_BASE + image.id}"
-            image.search_text = search.build_search_text(image)
+            search.fill(image)
             db.flush()
     except IntegrityError as e:
         remove_files(image)
@@ -215,6 +242,22 @@ def validate_meta(meta: ImageMeta) -> None:
 
 def update_image(db: Session, image: Image, changes: dict) -> Image:
     write_lock(db, "catalogue")
+    anyway = changes.pop("publish_anyway", False)
+    changes = {k: v for k, v in changes.items() if v is not None}
+
+    def exposed(status, people, released):
+        return status == "published" and people and not released
+
+    was = exposed(image.status, image.people, image.model_released)
+    if not (was or anyway) and exposed(*(changes.get(k, getattr(image, k)) for k in ("status", "people", "model_released"))):
+        raise CatalogError(409, NEEDS_RELEASE)
+    if changes.get("status") == "published" and image.status == "draft":
+        image.to_check = ""  # someone has looked at it now
+    if "to_check" in changes:
+        image.to_check = ",".join(clean_issues(changes.pop("to_check")))
+    for key in ("location", "event"):
+        if key in changes:
+            setattr(image, key, " ".join(changes.pop(key).split())[:120])
     if "category" in changes:
         cat = db.scalars(select(Category).where(Category.slug == changes.pop("category"))).first()
         if cat is None:
@@ -224,11 +267,11 @@ def update_image(db: Session, image: Image, changes: dict) -> Image:
         image.tags = get_or_create_tags(db, clean_tags(changes.pop("tags")))
     if "moods" in changes:
         image.moods = ",".join(clean_moods(changes.pop("moods")))
-    for key in ("title", "description", "kind", "status", "price_inr", "model_released"):
+    for key in ("title", "description", "kind", "status", "price_inr", "model_released", "people"):
         if key in changes:
             setattr(image, key, changes[key].strip() if isinstance(changes[key], str) else changes[key])
     validate_meta(ImageMeta(title=image.title, category="", kind=image.kind, status=image.status, price_inr=image.price_inr))
-    image.search_text = search.build_search_text(image)
+    search.fill(image)
     db.flush()
     return image
 
@@ -261,7 +304,7 @@ def published() -> Select:
     return select(Image).where(Image.status == "published")
 
 
-def image_out(image: Image) -> dict:
+def image_out(image: Image, staff: bool = False) -> dict:
     storage = get_storage()
     url = lambda name: storage.public_url(imaging.rendition_key(image.asset_key, image.asset_version, name))  # noqa: E731
     created = image.created_at
@@ -289,6 +332,11 @@ def image_out(image: Image) -> dict:
         "thumb_url": url("thumb"),
         "preview_url": url("preview"),
         "created_at": created.isoformat(),
+        "location": image.location,
+        "event": image.event,
+        # For the team only:
+        "people": image.people if staff else None,
+        "to_check": [ISSUES[k] for k in image.to_check.split(",") if k in ISSUES] if staff else None,
     }
 
 

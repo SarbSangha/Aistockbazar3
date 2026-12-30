@@ -97,7 +97,7 @@ def test_search_and_filters(client):
 def test_moods_random_and_recommend(client):
     calm = client.get("/api/images", params={"mood": "calm", "page_size": 50}).json()
     assert calm["total"] == 15 and all("calm" in i["moods"] for i in calm["items"])
-    assert client.get("/api/images", params={"q": "bright"}).json()["total"] == 12  # moods are searchable
+    assert client.get("/api/images", params={"q": "bright"}).json()["total"] >= 12  # moods are searchable
     assert client.get("/api/images", params={"mood": "sad"}).status_code == 422
     rnd = client.get("/api/images", params={"sort": "random", "page_size": 37})
     assert rnd.json()["total"] == 37 and rnd.headers["cache-control"] == "private, no-store"
@@ -286,3 +286,68 @@ def test_colour_match(client):
     # Wrong histogram sizes are refused.
     assert client.post("/api/images/colour-match", json={"bins": [1, 2, 3]}).status_code == 422
     client.delete(f"/api/images/{code}", headers=ADMIN)
+
+
+def test_phone_jpeg_with_a_second_picture_inside():
+    import io
+
+    from PIL import Image
+
+    from app import imaging
+
+    buf = io.BytesIO()
+    Image.new("RGB", (900, 600), "red").save(buf, "MPO", save_all=True, append_images=[Image.new("RGB", (90, 60), "blue")])
+    done = imaging.process(buf.getvalue())
+    assert (done.ext, done.width, done.height) == (".jpg", 900, 600) and imaging.small_jpeg(buf.getvalue())
+
+
+def test_search_understands_buyers(client):
+    def find(q, **more):
+        r = client.get("/api/images", params={"q": q, **more}).json()
+        return r, {i["code"] for i in r["items"]}
+
+    diwali = find("diwali")[1]
+    for q in ("deepavali", "दिवाली"):
+        r, codes = find(q)
+        assert codes == diwali and r["match"] == "all" and r["corrected"] is None
+    r, codes = find("diwalli")
+    assert codes == diwali and r["corrected"] == "diwali"
+    assert find("patang")[1] == {f"AB-kite{n}" for n in (1, 2, 3, 4)} and "AB-5" in find("woman in saree")[1]
+    assert find("tea")[1] == {"AB-9", "AB-a7c5"}  # not "team"
+    # A real word the catalogue lacks is not turned into another one.
+    for q in ("horse", "car", "doctors office zebra qwerty plumber giraffe wxyz"):
+        assert find(q)[0]["total"] == 0 and find(q)[0]["corrected"] is None
+    # No image has every word: the nearest ones, said openly. Filters still apply.
+    r, codes = find("camel desert helicopter")
+    assert r["match"] == "closest" and r["items"][0]["code"] == "AB-c93d"
+    assert find("camel desert helicopter", category="food")[0]["total"] == 0
+    first = find("office laptop zebra", page_size=1)[0]
+    assert first["has_more"] and find("office laptop zebra", page_size=1, page=2)[1] != {first["items"][0]["code"]}
+    assert find("diwalli", sort="price_asc")[1] == diwali
+
+
+def test_popular_images_win_near_ties_only(client):
+    ids = []
+    for n, title in enumerate(("Quokka asleep", "Quokka asleep", "Wild garden")):
+        r = client.post("/api/images", headers=ADMIN, files={"file": (f"q{n}.jpg", make_jpeg(300 + n, 200), "image/jpeg")},
+                        data={"title": title, "category": "travel", "tags": "quokka" if n == 2 else "animal", "price_inr": "10"})
+        ids.append(r.json()["code"])
+    from sqlalchemy import update
+
+    from app.db import SessionLocal
+    from app.models import Image
+    with SessionLocal() as db:
+        db.execute(update(Image).where(Image.code.in_([ids[0], ids[2]])).values(downloads=500))
+        db.commit()
+    assert [i["code"] for i in client.get("/api/images", params={"q": "quokka"}).json()["items"]] == ids
+    for code in ids:
+        client.delete(f"/api/images/{code}", headers=ADMIN)
+
+
+def test_words():
+    from app import words
+    assert words.stem("beaches") == "beach" and words.stem("glass") == "glass" and "running" in words.forms("run")
+    assert words.distance("kerela", "kerala") == 1 and words.distance("horse", "house") > 1
+    known = {w: (w, 1) for w in ("himalaya", "wedding", "river", "planet")}
+    assert words.closest("himalya", known) == "himalaya" and words.closest("weddding", known) == "wedding"
+    assert words.closest("diver", known) is None and words.closest("plane", known) is None

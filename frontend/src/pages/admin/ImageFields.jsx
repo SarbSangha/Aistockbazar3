@@ -12,6 +12,7 @@ export const KIND_OPTIONS = [
 export const EMPTY_FIELDS = {
   title: '', category: '', description: '', tags: [], kind: 'photo',
   price_inr: 999, model_released: false, status: 'published', moods: [],
+  people: false, to_check: [], location: '', event: '',
 };
 
 // The site's Mood filter and Style Match use these; tick the ones a picture fits.
@@ -141,7 +142,13 @@ export default function ImageFields({ idp, value, onChange, categories, onCatego
       </Field>
       <Field label="Description" htmlFor={`${idp}-desc`} className="span2">
         <textarea id={`${idp}-desc`} className="input" rows={2} style={{ minHeight: 64 }} value={value.description}
-          onChange={ev('description')} placeholder="Optional: where, who, what is happening" />
+          onChange={ev('description')} placeholder="Setting, clothing, light: what the title does not say" />
+      </Field>
+      <Field label="Place" htmlFor={`${idp}-place`}>
+        <input id={`${idp}-place`} className="input" maxLength={120} value={value.location} onChange={ev('location')} placeholder="e.g. Jaipur, Rajasthan" />
+      </Field>
+      <Field label="Event" htmlFor={`${idp}-event`}>
+        <input id={`${idp}-event`} className="input" maxLength={120} value={value.event} onChange={ev('event')} placeholder="e.g. Diwali 2026" />
       </Field>
       <Field label="Price (₹)" htmlFor={`${idp}-price`} error={errors.price_inr} required>
         <input id={`${idp}-price`} className={`input ${errors.price_inr ? 'is-error' : ''}`} type="number" min="0" step="1"
@@ -157,9 +164,18 @@ export default function ImageFields({ idp, value, onChange, categories, onCatego
         </div>
       </Field>
       <label className="checkrow span2">
+        <input type="checkbox" checked={value.people} onChange={(e) => set('people')(e.target.checked)} />
+        <span>Shows a recognisable person <span className="muted">(stays a draft until released, unless you say otherwise)</span></span>
+      </label>
+      <label className="checkrow span2">
         <input type="checkbox" checked={value.model_released} onChange={(e) => set('model_released')(e.target.checked)} />
         <span>Model released <span className="muted">(signed release from every recognisable person)</span></span>
       </label>
     </fieldset>
   );
 }
+
+/** Asked before a recognisable person goes live without a signed release. */
+export const askAnyway = (n = 1) => window.confirm(
+  `${n === 1 ? 'This image shows' : `${n} images show`} a recognisable person and no signed release is ticked.\n\nPublish anyway? Buyers may not use ${n === 1 ? 'it' : 'them'} in adverts without a release.`);
+export const needsRelease = (f) => f.people && !f.model_released;

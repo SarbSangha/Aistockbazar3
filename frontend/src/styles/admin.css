@@ -131,6 +131,8 @@
 
 /* library */
 .lib-filters { flex-wrap: wrap; }
+.lib-filters form .input { flex: 1 1 0; width: 0; min-width: 0; }
+.lib-filters form .btn { flex: none; }
 .lib-filters .selwrap { width: 190px; }
 .lib-list { padding: 0; overflow: hidden; }
 .lib-row { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }

@@ -7,3 +7,4 @@ __pycache__/
 .env
 backend/data/
 push-results-*.csv
+AiBazar-Server.zip
